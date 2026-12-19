@@ -197,11 +197,12 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
         ],
       };
       await harness.service.registerTemplate(opCaller, { kind: 'workflow', template: customWf });
-      await harness.service.createCustomer(opCaller, 'e2e-inv-3', {
-        name: 'Third Customer',
-        email: 'pw3@example.com',
-        workflow: 'custom-intake',
-      });
+      // Invite Third Customer directly through the Operator UI form
+      await page.fill('[data-testid="invite-name-input"]', 'Third Customer');
+      await page.fill('[data-testid="invite-email-input"]', 'pw3@example.com');
+      await page.fill('[data-testid="invite-workflow-input"]', 'custom-intake');
+      await page.click('[data-testid="invite-submit-btn"]');
+      await expect(page.getByTestId('operator-customers-table')).toContainText('Third Customer');
       const c3Jwt = makeTestJwt({ sub: 'sub-pw3', email: 'pw3@example.com' });
 
       await page.click('[data-testid="sign-out-btn"]');

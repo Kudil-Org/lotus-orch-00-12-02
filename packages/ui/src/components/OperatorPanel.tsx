@@ -1,5 +1,5 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { OrchApiClient, UiCustomerRecord } from '../lib/orch-client';
 
 interface OperatorPanelProps {
@@ -9,9 +9,38 @@ interface OperatorPanelProps {
 }
 
 export function OperatorPanel({ customers, client, onRefresh }: OperatorPanelProps) {
+  const [inviteName, setInviteName] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteWorkflow, setInviteWorkflow] = useState('cloud-office');
+  const [inviting, setInviting] = useState(false);
   const [selectedOutput, setSelectedOutput] = useState<string | null>(null);
   const [busyGuid, setBusyGuid] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  async function handleInvite(e: FormEvent<HTMLFormElement>): Promise<void> {
+    e.preventDefault();
+    if (!inviteName.trim() || !inviteEmail.trim() || !inviteWorkflow.trim()) {
+      setErr('Name, email, and workflow ID are required.');
+      return;
+    }
+    setInviting(true);
+    setErr(null);
+    try {
+      const created = await client.createCustomer({
+        name: inviteName.trim(),
+        email: inviteEmail.trim(),
+        workflow: inviteWorkflow.trim(),
+      });
+      setInviteName('');
+      setInviteEmail('');
+      setSelectedOutput(JSON.stringify(created, null, 2));
+      await onRefresh();
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : 'Invitation failed.');
+    } finally {
+      setInviting(false);
+    }
+  }
 
   async function runAction(
     customerGuid: string,
@@ -43,6 +72,42 @@ export function OperatorPanel({ customers, client, onRefresh }: OperatorPanelPro
           Refresh
         </button>
       </div>
+
+      <form className="orch-composer" onSubmit={handleInvite} data-testid="operator-invite-form">
+        <input
+          className="orch-input"
+          type="text"
+          placeholder="Customer name"
+          value={inviteName}
+          onChange={(ev) => setInviteName(ev.target.value)}
+          data-testid="invite-name-input"
+        />
+        <input
+          className="orch-input"
+          type="email"
+          placeholder="Customer email"
+          value={inviteEmail}
+          onChange={(ev) => setInviteEmail(ev.target.value)}
+          data-testid="invite-email-input"
+        />
+        <input
+          className="orch-input"
+          type="text"
+          placeholder="Workflow ID"
+          value={inviteWorkflow}
+          onChange={(ev) => setInviteWorkflow(ev.target.value)}
+          data-testid="invite-workflow-input"
+        />
+        <button
+          type="submit"
+          className="orch-btn orch-btn-primary"
+          disabled={inviting}
+          data-testid="invite-submit-btn"
+        >
+          {inviting ? 'Inviting…' : 'Invite'}
+        </button>
+      </form>
+
       {err && (
         <div className="orch-error" role="alert">
           {err}

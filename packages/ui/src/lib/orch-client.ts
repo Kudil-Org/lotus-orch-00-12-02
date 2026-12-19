@@ -188,6 +188,14 @@ export class OrchApiClient {
     return this.callOperation('GET', '/office/orch/customers');
   }
 
+  createCustomer(payload: {
+    name: string;
+    email: string;
+    workflow: string;
+  }): Promise<UiCustomerRecord> {
+    return this.callOperation('POST', '/office/orch/customers', payload, true);
+  }
+
   getRun(customerGuid: string): Promise<UiRunRecord> {
     return this.callOperation('GET', `/office/orch/customers/${customerGuid}/run`);
   }
