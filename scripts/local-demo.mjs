@@ -7,40 +7,14 @@ import {
   OrchProblemError,
   SchemaRegistry,
   uuidv7,
-  type FormTemplate,
-  type OfficeJob,
-  type OfficeReport,
-  type OrchEvent,
-  type ScriptTemplate,
-  type StepResult,
-  type TemplateKind,
-  type TemplateRecord,
-  type WorkflowTemplate,
 } from '../packages/shared/dist/index.js';
 import {
   OrchRouter,
   OrchService,
   createOrchHttpServer,
-  type AssumedRoleCredentials,
-  type AuthenticatedCaller,
-  type AuthVerifier,
-  type AwsFreshOfficeInspection,
-  type AwsGateway,
-  type AwsSsmExecutionResult,
-  type AwsStackInfo,
-  type EventSink,
-  type OrchStore,
-  type StepAttemptRecord,
-  type StoredCustomer,
-  type StoredDesktopToken,
-  type StoredIdempotency,
-  type StoredOffice,
-  type StoredRemovalStep,
-  type StoredRun,
-  type WindmillClient,
 } from '../packages/service/dist/index.js';
 
-function makeDemoJwt(claims: { sub: string; email: string; groups?: string[] }): string {
+function makeDemoJwt(claims) {
   const h = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
   const p = Buffer.from(
     JSON.stringify({ sub: claims.sub, email: claims.email, 'cognito:groups': claims.groups ?? [] }),
@@ -48,47 +22,47 @@ function makeDemoJwt(claims: { sub: string; email: string; groups?: string[] }):
   return `${h}.${p}.demo`;
 }
 
-class DemoStore implements OrchStore {
-  templates = new Map<string, TemplateRecord>();
-  customers = new Map<string, StoredCustomer>();
-  runs = new Map<string, StoredRun>();
-  steps = new Map<string, StepResult[]>();
-  attempts: StepAttemptRecord[] = [];
-  answers = new Map<string, Record<string, string | boolean>>();
-  offices = new Map<string, StoredOffice>();
-  tokens = new Map<string, StoredDesktopToken>();
-  jobs = new Map<string, OfficeJob>();
-  removals = new Map<string, StoredRemovalStep[]>();
-  finalReports = new Map<string, OfficeReport>();
-  idemp = new Map<string, StoredIdempotency>();
+class DemoStore {
+  templates = new Map();
+  customers = new Map();
+  runs = new Map();
+  steps = new Map();
+  attempts = [];
+  answers = new Map();
+  offices = new Map();
+  tokens = new Map();
+  jobs = new Map();
+  removals = new Map();
+  finalReports = new Map();
+  idemp = new Map();
 
-  async getLatestTemplate(kind: TemplateKind, id: string) {
+  async getLatestTemplate(kind, id) {
     return (
       [...this.templates.values()]
         .filter((t) => t.kind === kind && t.id === id)
         .sort((a, b) => b.version - a.version)[0] ?? null
     );
   }
-  async getTemplateByFingerprint(kind: TemplateKind, id: string, fp: string) {
+  async getTemplateByFingerprint(kind, id, fp) {
     return [...this.templates.values()].find((t) => t.kind === kind && t.id === id && t.fingerprint === fp) ?? null;
   }
-  async getTemplateByGuid(guid: string) { return this.templates.get(guid) ?? null; }
+  async getTemplateByGuid(guid) { return this.templates.get(guid) ?? null; }
   async listTemplates() { return [...this.templates.values()]; }
-  async insertTemplate(rec: TemplateRecord) { this.templates.set(rec.template_guid, rec); }
-  async getCustomerByGuid(guid: string) { return this.customers.get(guid) ?? null; }
-  async getCustomerByEmail(email: string) {
+  async insertTemplate(rec) { this.templates.set(rec.template_guid, rec); }
+  async getCustomerByGuid(guid) { return this.customers.get(guid) ?? null; }
+  async getCustomerByEmail(email) {
     return [...this.customers.values()].find((c) => c.email.toLowerCase() === email.toLowerCase()) ?? null;
   }
-  async getCustomerByCognitoSub(sub: string) {
+  async getCustomerByCognitoSub(sub) {
     return [...this.customers.values()].find((c) => c.cognito_sub === sub) ?? null;
   }
   async listCustomers() { return [...this.customers.values()]; }
-  async insertCustomer(c: StoredCustomer) { this.customers.set(c.customer_guid, { ...c }); }
-  async updateCustomer(c: StoredCustomer) { this.customers.set(c.customer_guid, { ...c }); }
-  async getRun(guid: string) { return this.runs.get(guid) ?? null; }
-  async upsertRun(r: StoredRun) { this.runs.set(r.customer_guid, { ...r }); }
-  async getStepStates(guid: string) { return (this.steps.get(guid) ?? []).map((s) => ({ ...s })); }
-  async initializeStepStates(guid: string, wf: WorkflowTemplate) {
+  async insertCustomer(c) { this.customers.set(c.customer_guid, { ...c }); }
+  async updateCustomer(c) { this.customers.set(c.customer_guid, { ...c }); }
+  async getRun(guid) { return this.runs.get(guid) ?? null; }
+  async upsertRun(r) { this.runs.set(r.customer_guid, { ...r }); }
+  async getStepStates(guid) { return (this.steps.get(guid) ?? []).map((s) => ({ ...s })); }
+  async initializeStepStates(guid, wf) {
     if (this.steps.has(guid)) return;
     this.steps.set(
       guid,
@@ -98,52 +72,52 @@ class DemoStore implements OrchStore {
       })),
     );
   }
-  async updateStepState(guid: string, step: StepResult) {
+  async updateStepState(guid, step) {
     const arr = this.steps.get(guid) ?? [];
     const idx = arr.findIndex((s) => s.id === step.id);
     if (idx >= 0) arr[idx] = { ...step };
     this.steps.set(guid, arr);
   }
-  async appendStepAttempt(a: StepAttemptRecord) { this.attempts.push(a); }
-  async getStepAttempts(guid: string, stepId?: string) {
+  async appendStepAttempt(a) { this.attempts.push(a); }
+  async getStepAttempts(guid, stepId) {
     return this.attempts.filter((a) => a.customer_guid === guid && (!stepId || a.step_id === stepId));
   }
-  async saveFormAnswers(guid: string, stepId: string, ans: Record<string, string | boolean>) {
+  async saveFormAnswers(guid, stepId, ans) {
     this.answers.set(`${guid}:${stepId}`, { ...ans });
   }
-  async getFormAnswers(guid: string, stepId: string) { return this.answers.get(`${guid}:${stepId}`) ?? null; }
-  async getOffice(guid: string) { return this.offices.get(guid) ?? null; }
+  async getFormAnswers(guid, stepId) { return this.answers.get(`${guid}:${stepId}`) ?? null; }
+  async getOffice(guid) { return this.offices.get(guid) ?? null; }
   async listOffices() { return [...this.offices.values()]; }
-  async upsertOffice(o: StoredOffice) { this.offices.set(o.customer_guid, { ...o }); }
-  async saveDesktopToken(t: StoredDesktopToken) { this.tokens.set(t.token_hash, { ...t }); }
-  async getDesktopToken(h: string) { return this.tokens.get(h) ?? null; }
-  async createOfficeJob(j: OfficeJob) { this.jobs.set(j.job_guid, { ...j }); }
-  async updateOfficeJob(j: OfficeJob) { this.jobs.set(j.job_guid, { ...j }); }
-  async getOfficeJob(cGuid: string, jGuid: string) {
+  async upsertOffice(o) { this.offices.set(o.customer_guid, { ...o }); }
+  async saveDesktopToken(t) { this.tokens.set(t.token_hash, { ...t }); }
+  async getDesktopToken(h) { return this.tokens.get(h) ?? null; }
+  async createOfficeJob(j) { this.jobs.set(j.job_guid, { ...j }); }
+  async updateOfficeJob(j) { this.jobs.set(j.job_guid, { ...j }); }
+  async getOfficeJob(cGuid, jGuid) {
     const j = this.jobs.get(jGuid);
     return j && j.customer_guid === cGuid ? j : null;
   }
-  async getActiveOfficeJob(cGuid: string) {
+  async getActiveOfficeJob(cGuid) {
     return [...this.jobs.values()].find((j) => j.customer_guid === cGuid && j.status === 'working') ?? null;
   }
-  async getLatestCheckJob(cGuid: string) {
+  async getLatestCheckJob(cGuid) {
     return [...this.jobs.values()]
       .filter((j) => j.customer_guid === cGuid && (j.job === 'check' || j.job === 'restart') && j.status !== 'working')
       .sort((a, b) => (b.finished_at ?? '').localeCompare(a.finished_at ?? ''))[0] ?? null;
   }
-  async getRemovalSteps(guid: string) { return this.removals.get(guid) ?? []; }
-  async upsertRemovalSteps(guid: string, steps: StoredRemovalStep[]) { this.removals.set(guid, steps); }
-  async saveFinalReport(guid: string, r: OfficeReport) { this.finalReports.set(guid, r); }
-  async getFinalReport(guid: string) { return this.finalReports.get(guid) ?? null; }
-  async getIdempotency(sub: string, op: string, k: string) { return this.idemp.get(`${sub}:${op}:${k}`) ?? null; }
-  async saveIdempotency(rec: StoredIdempotency) {
+  async getRemovalSteps(guid) { return this.removals.get(guid) ?? []; }
+  async upsertRemovalSteps(guid, steps) { this.removals.set(guid, steps); }
+  async saveFinalReport(guid, r) { this.finalReports.set(guid, r); }
+  async getFinalReport(guid) { return this.finalReports.get(guid) ?? null; }
+  async getIdempotency(sub, op, k) { return this.idemp.get(`${sub}:${op}:${k}`) ?? null; }
+  async saveIdempotency(rec) {
     this.idemp.set(`${rec.caller_sub}:${rec.operation_id}:${rec.idempotency_key}`, rec);
   }
 }
 
-class DemoAuth implements AuthVerifier {
-  private readonly secret = 'local-demo-hmac';
-  async authenticateBearer(header: string | undefined): Promise<AuthenticatedCaller> {
+class DemoAuth {
+  secret = 'local-demo-hmac';
+  async authenticateBearer(header) {
     if (!header?.startsWith('Bearer ')) {
       throw new OrchProblemError('not-signed-in', 401, 'Sign-in token is missing.');
     }
@@ -151,7 +125,7 @@ class DemoAuth implements AuthVerifier {
     if (parts.length < 2 || !parts[1]) {
       throw new OrchProblemError('not-signed-in', 401, 'Invalid sign-in token.');
     }
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as Record<string, unknown>;
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
     const groups = Array.isArray(payload['cognito:groups']) ? payload['cognito:groups'].map(String) : [];
     return {
       sub: String(payload.sub ?? 'demo-sub'),
@@ -159,55 +133,54 @@ class DemoAuth implements AuthVerifier {
       role: groups.includes('orch-operators') ? 'operator' : 'customer',
     };
   }
-  verifyWindmillSignature(rawBody: string, sig: string | undefined): boolean {
+  verifyWindmillSignature(rawBody, sig) {
     if (!sig) return false;
     return createHmac('sha256', this.secret).update(rawBody, 'utf8').digest('hex') === sig.toLowerCase();
   }
 }
 
-class DemoAws implements AwsGateway {
-  private stacks = new Map<string, AwsStackInfo>();
-  private revoked = new Set<string>();
-  private lastCmd = '';
+class DemoAws {
+  stacks = new Map();
+  revoked = new Set();
+  lastCmd = '';
 
-  async inviteCustomerInCognito(email: string) { return { cognitoSub: `sub-${email}` }; }
-  async verifyCustomerAccess(accountId: string) {
+  async inviteCustomerInCognito(email) { return { cognitoSub: `sub-${email}` }; }
+  async verifyCustomerAccess(accountId) {
     if (accountId === '000000000000' || this.revoked.has(accountId)) {
-      return { ok: false as const, reason: 'AWS role check failed for that account number.' };
+      return { ok: false, reason: 'AWS role check failed for that account number.' };
     }
     return {
-      ok: true as const,
+      ok: true,
       actualAccountId: accountId,
-      credentials: { accessKeyId: `DEMO_${accountId}`, secretAccessKey: 'demo', sessionToken: 'demo' } satisfies AssumedRoleCredentials,
+      credentials: { accessKeyId: `DEMO_${accountId}`, secretAccessKey: 'demo', sessionToken: 'demo' },
     };
   }
-  async createOfficeStack(creds: AssumedRoleCredentials, region: string, stackName: string) {
+  async createOfficeStack(creds, region, stackName) {
     const acc = creds.accessKeyId.replace('DEMO_', '');
     this.stacks.set(`${acc}:${region}:${stackName}`, {
       exists: true, status: 'CREATE_COMPLETE', statusReason: null,
       machineId: `i-demo-${acc.slice(-4)}`, machineAddress: '127.0.0.1',
     });
   }
-  async describeOfficeStack(creds: AssumedRoleCredentials, region: string, stackName: string) {
+  async describeOfficeStack(creds, region, stackName) {
     const acc = creds.accessKeyId.replace('DEMO_', '');
     return this.stacks.get(`${acc}:${region}:${stackName}`) ?? {
       exists: false, status: null, statusReason: null, machineId: null, machineAddress: null,
     };
   }
-  async deleteOfficeStack(creds: AssumedRoleCredentials, region: string, stackName: string) {
+  async deleteOfficeStack(creds, region, stackName) {
     const acc = creds.accessKeyId.replace('DEMO_', '');
     this.stacks.delete(`${acc}:${region}:${stackName}`);
-    // Simulate customer finishing access revocation on next check in demo
-    setTimeout(() => this.revoked.add(acc), 2000);
+    setTimeout(() => this.revoked.add(acc), 1500);
   }
   async upsertDesktopDnsRecord() {}
   async deleteDesktopDnsRecord() {}
   async isSsmInstanceOnline() { return true; }
-  async sendSsmShellScript(_c: AssumedRoleCredentials, _r: string, _i: string, script: string) {
+  async sendSsmShellScript(_c, _r, _i, script) {
     this.lastCmd = script;
     return `demo-cmd-${Date.now()}`;
   }
-  async getSsmCommandResult(_c: AssumedRoleCredentials, _r: string, commandId: string): Promise<AwsSsmExecutionResult> {
+  async getSsmCommandResult(_c, _r, commandId) {
     if (this.lastCmd.includes('lotus-office-install.log')) {
       return {
         commandId, status: 'Success', stderr: '',
@@ -226,7 +199,7 @@ class DemoAws implements AwsGateway {
     };
   }
   async rebootEc2Instance() {}
-  async inspectOfficeFresh(accountId: string, _ext: string, region: string, stackName: string): Promise<AwsFreshOfficeInspection> {
+  async inspectOfficeFresh(accountId, _ext, region, stackName) {
     if (this.revoked.has(accountId)) {
       return { accessState: 'gone', machineState: 'removed', diskGb: null, backupState: 'none', backupEveryHours: null, backupKept: null, failure: null };
     }
@@ -245,12 +218,12 @@ async function main() {
   const store = new DemoStore();
   const auth = new DemoAuth();
   const aws = new DemoAws();
-  const events: EventSink = {
-    async emit(ev: Omit<OrchEvent, 'event_guid' | 'time' | 'service'>) {
+  const events = {
+    async emit(ev) {
       console.log(`[event] ${ev.name} (${ev.outcome})`);
     },
   };
-  const windmill: WindmillClient = {
+  const windmill = {
     async startWorkflow() { return { jobId: `wm-${uuidv7()}` }; },
     async resumeWorkflow() {},
   };
@@ -269,27 +242,26 @@ async function main() {
     store, registry, auth, aws, windmill, events,
   );
 
-  // Override getDesktop ONLY for local demo iframe preview at http://localhost:5173/demo-dcv
   const origGetDesktop = service.getDesktop.bind(service);
   service.getDesktop = async (caller, guid) => {
     const res = await origGetDesktop(caller, guid);
     return { ...res, desktop_address: 'http://localhost:5173/demo-dcv' };
   };
 
-  const opCaller: AuthenticatedCaller = { sub: 'op-demo', email: 'anuragsajwan888@gmail.com', role: 'operator' };
-  const seedOrder: Array<{ kind: TemplateKind; file: string }> = [
-    { kind: 'form', file: 'own-gmail.form-template.json' },
-    { kind: 'form', file: 'own-aws-account.form-template.json' },
-    { kind: 'form', file: 'grant-access.form-template.json' },
-    { kind: 'form', file: 'choose-office.form-template.json' },
-    { kind: 'script', file: 'install-office.script-template.json' },
-    { kind: 'script', file: 'check-office.script-template.json' },
-    { kind: 'script', file: 'update-office.script-template.json' },
-    { kind: 'workflow', file: 'cloud-office.workflow-template.json' },
+  const opCaller = { sub: 'op-demo', email: 'anuragsajwan888@gmail.com', role: 'operator' };
+  const seedOrder = [
+    ['form', 'own-gmail.form-template.json'],
+    ['form', 'own-aws-account.form-template.json'],
+    ['form', 'grant-access.form-template.json'],
+    ['form', 'choose-office.form-template.json'],
+    ['script', 'install-office.script-template.json'],
+    ['script', 'check-office.script-template.json'],
+    ['script', 'update-office.script-template.json'],
+    ['workflow', 'cloud-office.workflow-template.json'],
   ];
-  for (const item of seedOrder) {
-    const json = JSON.parse(readFileSync(resolve(sowDir, item.file), 'utf8')) as WorkflowTemplate | FormTemplate | ScriptTemplate;
-    await service.registerTemplate(opCaller, { kind: item.kind, template: json });
+  for (const [kind, file] of seedOrder) {
+    const json = JSON.parse(readFileSync(resolve(sowDir, file), 'utf8'));
+    await service.registerTemplate(opCaller, { kind, template: json });
   }
 
   await service.createCustomer(opCaller, 'demo-invite-001', {
@@ -300,9 +272,8 @@ async function main() {
 
   const router = new OrchRouter(service, auth);
   const apiServer = createOrchHttpServer(router);
-  await new Promise<void>((r) => apiServer.listen(4000, '127.0.0.1', r));
+  await new Promise((r) => apiServer.listen(4000, '127.0.0.1', r));
 
-  // Local AI model proxy (reads key from ORCH_DEMO_LLM_KEY env var only)
   const llmProxy = createServer((req, res) => {
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
@@ -313,8 +284,8 @@ async function main() {
       res.end();
       return;
     }
-    const chunks: Buffer[] = [];
-    req.on('data', (c: Buffer) => chunks.push(c));
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
     req.on('end', async () => {
       const apiKey = process.env.ORCH_DEMO_LLM_KEY?.trim();
       const targetUrl = process.env.ORCH_DEMO_LLM_URL?.trim() || 'https://integrate.api.nvidia.com/v1/chat/completions';
@@ -334,7 +305,7 @@ async function main() {
         const txt = await upstream.text();
         res.writeHead(upstream.status, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
         res.end(txt);
-      } catch (e) {
+      } catch {
         res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
         res.end(JSON.stringify({
           choices: [{ message: { role: 'assistant', content: 'Your step is updated. Continue using the form below.' } }],
@@ -342,7 +313,7 @@ async function main() {
       }
     });
   });
-  await new Promise<void>((r) => llmProxy.listen(4001, '127.0.0.1', r));
+  await new Promise((r) => llmProxy.listen(4001, '127.0.0.1', r));
 
   const uiDist = resolve(root, 'packages/ui/dist');
   const uiServer = createServer((req, res) => {
@@ -384,7 +355,7 @@ async function main() {
     res.writeHead(200, { 'content-type': ct });
     res.end(readFileSync(target));
   });
-  await new Promise<void>((r) => uiServer.listen(5173, '127.0.0.1', r));
+  await new Promise((r) => uiServer.listen(5173, '127.0.0.1', r));
 
   const customerToken = makeDemoJwt({ sub: 'sub-demo-owner@example.com', email: 'demo-owner@example.com' });
   const operatorToken = makeDemoJwt({
