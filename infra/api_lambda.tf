@@ -104,7 +104,7 @@ resource "aws_apigatewayv2_api" "orch" {
   name          = "lotus-orch-http-api"
   protocol_type = "HTTP"
   cors_configuration {
-    allow_origins = ["https://${aws_cloudfront_distribution.orch_portal.domain_name}"]
+    allow_origins = ["https://${var.route53_domain}"]
     allow_methods = ["GET", "POST", "OPTIONS"]
     allow_headers = ["authorization", "content-type", "idempotency-key"]
     max_age       = 3600

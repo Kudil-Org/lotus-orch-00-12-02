@@ -12,21 +12,6 @@ resource "aws_s3_bucket_public_access_block" "public_assets" {
   restrict_public_buckets = false
 }
 
-resource "aws_s3_bucket_policy" "public_templates_read" {
-  bucket = aws_s3_bucket.public_assets.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Sid       = "PublicReadTemplatesAndUi"
-      Effect    = "Allow"
-      Principal = "*"
-      Action    = "s3:GetObject"
-      Resource  = "${aws_s3_bucket.public_assets.arn}/templates/*"
-    }]
-  })
-  depends_on = [aws_s3_bucket_public_access_block.public_assets]
-}
-
 resource "aws_s3_object" "customer_access_cfn" {
   bucket       = aws_s3_bucket.public_assets.id
   key          = "templates/customer-access.cloudformation.yaml"
