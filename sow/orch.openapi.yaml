@@ -1,0 +1,1593 @@
+# Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
+# SOW 00/12/02: Orch. The contract for the sixteen operations this SOW adds.
+openapi: 3.2.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: Orch
+  version: 1.0.0
+  summary: Bring a real customer into their own office in the cloud, and look after it. The sixteen operations of SOW 00/12/02.
+  description: 'Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
+
+
+    Orch follows a Workflow Template step by step for each customer. Its forms and its scripts are Templates too.
+
+    A customer does everything in one conversation. Their machine is made in their own AWS account.
+
+    No operation asks for, accepts or returns a password, a key or a card number.'
+servers:
+- url: https://{endpoint}
+  description: The Service's one fixed endpoint, made by the bring-up.
+  variables:
+    endpoint:
+      default: orch.invalid
+      description: The endpoint's host name.
+tags:
+- name: Templates
+  description: The three kinds of Template.
+- name: Customers
+  description: Inviting customers and seeing where they stand.
+- name: Runs
+  description: A customer's run through a Workflow Template.
+- name: Office
+  description: The desktop, the report, Life Cycle Support and leaving.
+- name: Called by a machine
+  description: The two operations that carry no sign-in token.
+security:
+- bearerAuth: []
+paths:
+  /office/orch/templates:
+    post:
+      operationId: register_template
+      summary: Register one Template.
+      description: Checks a Workflow, Form or Script Template against the schema of its kind and the Service's own rules, and keeps it as the next version. A Workflow
+        Template is refused if it names a form or a script that is not registered. The same Template sent again changes nothing and returns the record it already
+        has. Only an operator may call it.
+      tags:
+      - Templates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterTemplateRequest'
+      responses:
+        '201':
+          description: The record of the Template.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateRecord'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: not-allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: file-fails-schema; secret-found; secret-asked; template-not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    get:
+      operationId: list_templates
+      summary: List the Templates.
+      description: Lists every registered Template. Only an operator may call it.
+      tags:
+      - Templates
+      responses:
+        '200':
+          description: The Templates.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateList'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: not-allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/templates/{template_guid}:
+    get:
+      operationId: get_template
+      summary: Read one Template.
+      description: Reads one registered Template, exactly as it was registered. Only an operator may call it.
+      tags:
+      - Templates
+      parameters:
+      - name: template_guid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The Template.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TemplateRecord'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: not-allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers:
+    post:
+      operationId: create_customer
+      summary: Invite one customer.
+      description: Makes the record of a customer, ties it to the newest version of the named Workflow Template, and has the existing sign-in service send them an
+        invitation. Their run starts when they first sign in. With the same Idempotency-Key it changes nothing. Only an operator may call it.
+      tags:
+      - Customers
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomerRequest'
+      responses:
+        '201':
+          description: The customer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerRecord'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: not-allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: already-invited
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: template-not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    get:
+      operationId: list_customers
+      summary: List the customers.
+      description: For an operator, lists every customer and where each stands. For a customer, lists themselves alone. A customer's first call starts their run.
+      tags:
+      - Customers
+      responses:
+        '200':
+          description: The customers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerList'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers/{customer_guid}:
+    get:
+      operationId: get_customer
+      summary: Read one customer.
+      description: Reads one customer and where they stand. A customer may read themselves alone.
+      tags:
+      - Customers
+      parameters:
+      - name: customer_guid
+        in: path
+        required: true
+        description: The customer's GUID, made by the Service.
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The customer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerRecord'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers/{customer_guid}/run:
+    get:
+      operationId: get_run
+      summary: Read a customer's run.
+      description: Reads every step of the run in order, and what the run waits for. When it waits for a form, the Form Template comes with it.
+      tags:
+      - Runs
+      parameters:
+      - name: customer_guid
+        in: path
+        required: true
+        description: The customer's GUID, made by the Service.
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunRecord'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers/{customer_guid}/run/answers:
+    post:
+      operationId: answer_step
+      summary: Answer the step a run waits at.
+      description: Gives a waiting step the customer's answers to its form, or their yes. The answers are checked against the Form Template. Good answers are kept
+        and the run goes on. With the same Idempotency-Key the run moves on once. Only the customer may call it.
+      tags:
+      - Runs
+      parameters:
+      - name: customer_guid
+        in: path
+        required: true
+        description: The customer's GUID, made by the Service.
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerRequest'
+      responses:
+        '200':
+          description: The run, as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunRecord'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: not-allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: not-waiting
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: answer-refused
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers/{customer_guid}/run/continuation:
+    post:
+      operationId: continue_run
+      summary: Try a failed run again.
+      description: Starts a failed run again at the step that failed. It makes nothing twice. A run that has not failed is left as it is.
+      tags:
+      - Runs
+      parameters:
+      - name: customer_guid
+        in: path
+        required: true
+        description: The customer's GUID, made by the Service.
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: The run, as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunRecord'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers/{customer_guid}/desktop:
+    get:
+      operationId: get_desktop
+      summary: Get what shows a customer's desktop.
+      description: Gives the address of the customer's own desktop and a token good for ten minutes. Only the customer may call it.
+      tags:
+      - Office
+      parameters:
+      - name: customer_guid
+        in: path
+        required: true
+        description: The customer's GUID, made by the Service.
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The address and the token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopToken'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: not-allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: office-not-ready
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers/{customer_guid}/report:
+    get:
+      operationId: get_office_report
+      summary: Read the report of what was made.
+      description: Reads exactly what was made for one customer, read afresh from what exists.
+      tags:
+      - Office
+      parameters:
+      - name: customer_guid
+        in: path
+        required: true
+        description: The customer's GUID, made by the Service.
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: ./office-report.schema.json
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers/{customer_guid}/jobs:
+    post:
+      operationId: start_office_job
+      summary: Start one job of Life Cycle Support.
+      description: Starts a check, an update or a restart of one customer's office. Only an operator may call it.
+      tags:
+      - Office
+      parameters:
+      - name: customer_guid
+        in: path
+        required: true
+        description: The customer's GUID, made by the Service.
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfficeJobRequest'
+      responses:
+        '202':
+          description: The job, working.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfficeJob'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: not-allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: office-not-ready; job-running
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: template-not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers/{customer_guid}/jobs/{job_guid}:
+    get:
+      operationId: get_office_job
+      summary: Read one job.
+      description: Reads one job of Life Cycle Support and what it reported. Only an operator may call it.
+      tags:
+      - Office
+      parameters:
+      - name: customer_guid
+        in: path
+        required: true
+        description: The customer's GUID, made by the Service.
+        schema:
+          type: string
+          format: uuid
+      - name: job_guid
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfficeJob'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: not-allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/customers/{customer_guid}/removal:
+    post:
+      operationId: remove_office
+      summary: 'Leave: remove a customer''s office.'
+      description: On the customer's own word, takes a last report, removes the machine and its name, and then waits for the customer to take our access away in AWS's
+        own window. Called again, it carries on from where it stood and makes nothing twice. Only the customer may call it.
+      tags:
+      - Office
+      parameters:
+      - name: customer_guid
+        in: path
+        required: true
+        description: The customer's GUID, made by the Service.
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveRequest'
+      responses:
+        '202':
+          description: How far the leaving has got.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Removal'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: not-signed-in
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: not-allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: not-found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: still-working
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: part-not-answering
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /office/orch/desktop-tokens:
+    post:
+      operationId: verify_desktop_token
+      summary: Say whether a desktop token is good.
+      description: 'Called by Amazon DCV on a customer''s machine when someone opens the desktop. It answers in DCV''s own shape: yes with the name of the desktop''s
+        owner, or no. It carries no sign-in token. The token it is asked about is the check.'
+      tags:
+      - Called by a machine
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DesktopTokenQuestion'
+      responses:
+        '200':
+          description: Yes or no, in Amazon DCV's own XML.
+          content:
+            text/xml:
+              schema:
+                type: string
+                examples:
+                - <auth result="yes"><username>owner</username></auth>
+                - <auth result="no"><message>The token is not good.</message></auth>
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
+  /office/orch/step-results:
+    post:
+      operationId: record_step
+      summary: Record what a step did.
+      description: Called by Windmill when a step starts working, waits, is done or fails. It carries no sign-in token. It is accepted only when signed with the secret
+        the bring-up gave Windmill.
+      tags:
+      - Called by a machine
+      parameters:
+      - name: X-Orch-Signature
+        in: header
+        required: true
+        description: HMAC-SHA256 of the exact body with the shared secret, in hex.
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StepReport'
+      responses:
+        '200':
+          description: Recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Received'
+        '400':
+          description: invalid-request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: signature-refused
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: internal
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The sign-in token, checked at the endpoint.
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A value the caller makes up. The same value sent again changes nothing more.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: ^[A-Za-z0-9._-]+$
+  schemas:
+    Problem:
+      description: The one shape every refusal takes (RFC 9457).
+      type: object
+      required:
+      - type
+      - title
+      - status
+      properties:
+        type:
+          description: A short code for the kind of problem.
+          enum:
+          - invalid-request
+          - file-fails-schema
+          - secret-found
+          - secret-asked
+          - template-not-found
+          - not-signed-in
+          - not-allowed
+          - not-found
+          - already-invited
+          - not-waiting
+          - answer-refused
+          - office-not-ready
+          - job-running
+          - still-working
+          - signature-refused
+          - part-not-answering
+          - internal
+        title:
+          description: One plain sentence saying why.
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+    TemplateKind:
+      description: The three kinds of Template.
+      enum:
+      - workflow
+      - form
+      - script
+    RegisterTemplateRequest:
+      description: One Template to register.
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      - template
+      properties:
+        kind:
+          $ref: '#/components/schemas/TemplateKind'
+        template:
+          description: The Template itself. It must pass the schema of its kind.
+          oneOf:
+          - $ref: ./workflow-template.schema.json
+          - $ref: ./form-template.schema.json
+          - $ref: ./script-template.schema.json
+    TemplateRecord:
+      description: One registered Template. It is never changed. A changed Template is registered as the next version.
+      type: object
+      additionalProperties: false
+      required:
+      - template_guid
+      - kind
+      - id
+      - version
+      - fingerprint
+      - registered_at
+      - template
+      properties:
+        template_guid:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/TemplateKind'
+        id:
+          type: string
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          maxLength: 63
+        version:
+          description: 1 for the first Template with this kind and ID, then 2, and so on.
+          type: integer
+          minimum: 1
+        fingerprint:
+          description: SHA-256 over the Template's canonical JSON (RFC 8785), in hex.
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        registered_at:
+          type: string
+          format: date-time
+        template:
+          description: The Template exactly as it was registered.
+          type: object
+    TemplateList:
+      description: Every registered Template, newest version of each first.
+      type: object
+      additionalProperties: false
+      required:
+      - templates
+      properties:
+        templates:
+          type: array
+          items:
+            $ref: '#/components/schemas/TemplateRecord'
+    CreateCustomerRequest:
+      description: One customer to invite.
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - email
+      - workflow
+      properties:
+        name:
+          description: The customer's name, as we call them.
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          description: Where the invitation is sent. It becomes their sign-in name.
+          type: string
+          format: email
+          maxLength: 254
+        workflow:
+          description: The ID of the Workflow Template their run follows. The newest version is used.
+          type: string
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          maxLength: 63
+    CustomerStatus:
+      description: 'invited: has not signed in yet. onboarding: the run is under way. ready: the run is finished and the office is in use. leaving: removal is under
+        way. left: the office is removed and our access is gone.'
+      enum:
+      - invited
+      - onboarding
+      - ready
+      - leaving
+      - left
+    OfficeState:
+      description: 'none: nothing is made. making: AWS is making the machine. installing: the first script is running. ready: the desktop can be opened. removed:
+        the machine is gone.'
+      enum:
+      - none
+      - making
+      - installing
+      - ready
+      - removed
+    CustomerRecord:
+      description: One customer, and where they stand.
+      type: object
+      additionalProperties: false
+      required:
+      - customer_guid
+      - name
+      - email
+      - status
+      - workflow
+      - step
+      - run_status
+      - office
+      - invited_at
+      - updated_at
+      properties:
+        customer_guid:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        status:
+          $ref: '#/components/schemas/CustomerStatus'
+        workflow:
+          description: The Workflow Template the run is tied to.
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - version
+          properties:
+            id:
+              type: string
+              pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+              maxLength: 63
+            version:
+              type: integer
+              minimum: 1
+        step:
+          oneOf:
+          - description: The step the run has reached.
+            type: string
+            pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+            maxLength: 63
+          - type: 'null'
+        run_status:
+          oneOf:
+          - $ref: '#/components/schemas/RunStatus'
+          - type: 'null'
+        office:
+          description: The office, in short.
+          type: object
+          additionalProperties: false
+          required:
+          - state
+          - size
+          - region
+          properties:
+            state:
+              $ref: '#/components/schemas/OfficeState'
+            size:
+              oneOf:
+              - enum:
+                - low
+                - medium
+                - high
+              - type: 'null'
+            region:
+              oneOf:
+              - type: string
+                pattern: ^[a-z]{2}(-[a-z]+)+-[0-9]$
+              - type: 'null'
+        invited_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CustomerList:
+      description: For an operator, every customer. For a customer, themselves alone.
+      type: object
+      additionalProperties: false
+      required:
+      - customers
+      properties:
+        customers:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerRecord'
+    RunStatus:
+      description: 'waiting: for the customer. working: a step is being done. failed: a step failed and the run stopped. finished: the last step is done.'
+      enum:
+      - waiting
+      - working
+      - failed
+      - finished
+    StepResult:
+      description: One step of a run, and how it went.
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - kind
+      - status
+      - attempts
+      - started_at
+      - finished_at
+      - reports
+      - failure
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          maxLength: 63
+        name:
+          type: string
+        kind:
+          enum:
+          - say
+          - form
+          - access-check
+          - provision
+          - script
+          - desktop
+        status:
+          enum:
+          - pending
+          - working
+          - waiting
+          - done
+          - failed
+        attempts:
+          type: integer
+          minimum: 0
+        started_at:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        finished_at:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        reports:
+          description: What the step reported, as names and values. It never holds an answer the customer gave.
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 200
+        failure:
+          oneOf:
+          - description: One plain sentence saying why the step failed.
+            type: string
+            maxLength: 400
+          - type: 'null'
+    WaitingFor:
+      description: What a waiting run waits for.
+      type: object
+      additionalProperties: false
+      required:
+      - step
+      - wants
+      - says
+      - form
+      - access_grant_address
+      properties:
+        step:
+          type: string
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          maxLength: 63
+        wants:
+          description: 'form: the answers to a form. yes: the customer''s yes to the step.'
+          enum:
+          - form
+          - 'yes'
+        says:
+          description: What the conversation tells the customer.
+          type: string
+        form:
+          oneOf:
+          - $ref: ./form-template.schema.json
+          - type: 'null'
+        access_grant_address:
+          oneOf:
+          - description: 'For a form whose button opens the access grant: AWS''s own page with this customer''s values filled in.'
+            type: string
+            format: uri
+            pattern: ^https://[a-z0-9-]+\.console\.aws\.amazon\.com/
+          - type: 'null'
+    RunRecord:
+      description: 'One customer''s run: every step in order, and what it waits for.'
+      type: object
+      additionalProperties: false
+      required:
+      - customer_guid
+      - status
+      - workflow
+      - waiting_for
+      - steps
+      properties:
+        customer_guid:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        workflow:
+          description: The Workflow Template the run is tied to.
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - version
+          properties:
+            id:
+              type: string
+              pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+              maxLength: 63
+            version:
+              type: integer
+              minimum: 1
+        waiting_for:
+          oneOf:
+          - $ref: '#/components/schemas/WaitingFor'
+          - type: 'null'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/StepResult'
+    AnswerRequest:
+      description: A customer's answer to the step their run waits at.
+      type: object
+      additionalProperties: false
+      required:
+      - step
+      - answers
+      - 'yes'
+      properties:
+        step:
+          description: The step being answered. It must be the step the run waits at.
+          type: string
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          maxLength: 63
+        answers:
+          oneOf:
+          - description: 'For a form: one answer for each question, by the question''s ID. A ticked box is true.'
+            type: object
+            maxProperties: 12
+            additionalProperties:
+              oneOf:
+              - type: string
+                maxLength: 254
+              - type: boolean
+          - type: 'null'
+        'yes':
+          oneOf:
+          - description: 'For a step that needs a yes: true to go ahead, false to wait.'
+            type: boolean
+          - type: 'null'
+    DesktopToken:
+      description: What the page needs to show a customer's desktop for ten minutes.
+      type: object
+      additionalProperties: false
+      required:
+      - desktop_address
+      - session
+      - token
+      - expires_at
+      properties:
+        desktop_address:
+          description: The address of the customer's own desktop.
+          type: string
+          format: uri
+          pattern: ^https://[a-z0-9.-]+:8443$
+        session:
+          description: The desktop session to open.
+          const: office
+        token:
+          description: Good for this desktop alone, until it expires.
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43,128}$
+        expires_at:
+          type: string
+          format: date-time
+    OfficeJobRequest:
+      description: One job of Life Cycle Support to start.
+      type: object
+      additionalProperties: false
+      required:
+      - job
+      properties:
+        job:
+          description: 'check: look and change nothing. update: bring the machine up to date. restart: restart the machine and check it.'
+          enum:
+          - check
+          - update
+          - restart
+    OfficeJob:
+      description: One job of Life Cycle Support, and what it reported.
+      type: object
+      additionalProperties: false
+      required:
+      - job_guid
+      - customer_guid
+      - job
+      - status
+      - script
+      - started_at
+      - finished_at
+      - reports
+      - failure
+      properties:
+        job_guid:
+          type: string
+          format: uuid
+        customer_guid:
+          type: string
+          format: uuid
+        job:
+          enum:
+          - check
+          - update
+          - restart
+        status:
+          enum:
+          - working
+          - done
+          - failed
+        script:
+          oneOf:
+          - description: The Script Template the job ran.
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - version
+            properties:
+              id:
+                type: string
+                pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+                maxLength: 63
+              version:
+                type: integer
+                minimum: 1
+          - type: 'null'
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          oneOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        reports:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 200
+        failure:
+          oneOf:
+          - type: string
+            maxLength: 400
+          - type: 'null'
+    RemoveRequest:
+      description: A customer's word that they are leaving.
+      type: object
+      additionalProperties: false
+      required:
+      - 'yes'
+      properties:
+        'yes':
+          description: The customer's own yes to removing their office. It must be true.
+          const: true
+    Removal:
+      description: How far a customer's leaving has got.
+      type: object
+      additionalProperties: false
+      required:
+      - customer_guid
+      - status
+      - steps
+      - access_removal_address
+      properties:
+        customer_guid:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/CustomerStatus'
+        steps:
+          type: array
+          items:
+            description: One step of leaving.
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - status
+            properties:
+              id:
+                enum:
+                - last-report
+                - remove-machine
+                - remove-name
+                - remove-access
+                - finish
+              status:
+                enum:
+                - pending
+                - working
+                - waiting
+                - done
+                - failed
+        access_removal_address:
+          oneOf:
+          - description: AWS's own page where the customer deletes the stack that lets us in.
+            type: string
+            format: uri
+          - type: 'null'
+    StepReport:
+      description: What Windmill reports about one step of one run.
+      type: object
+      additionalProperties: false
+      required:
+      - customer_guid
+      - step
+      - status
+      - reports
+      - failure
+      properties:
+        customer_guid:
+          type: string
+          format: uuid
+        step:
+          type: string
+          pattern: ^[a-z][a-z0-9]*(-[a-z0-9]+)*$
+          maxLength: 63
+        status:
+          enum:
+          - working
+          - waiting
+          - done
+          - failed
+        reports:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 200
+        failure:
+          oneOf:
+          - type: string
+            maxLength: 400
+          - type: 'null'
+    Received:
+      description: The Service has it.
+      type: object
+      additionalProperties: false
+      required:
+      - received
+      properties:
+        received:
+          const: true
+    DesktopTokenQuestion:
+      description: What Amazon DCV on a customer's machine asks, in its own shape.
+      type: object
+      required:
+      - sessionId
+      - authenticationToken
+      - clientAddress
+      properties:
+        sessionId:
+          type: string
+          maxLength: 128
+        authenticationToken:
+          type: string
+          maxLength: 256
+        clientAddress:
+          type: string
+          maxLength: 64

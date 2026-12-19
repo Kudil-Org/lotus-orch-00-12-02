@@ -1,0 +1,31 @@
+{
+  "name": "@lotus-orch/service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "bundle:lambda": "esbuild dist/lambda.js --bundle --platform=node --target=node22 --format=esm --outfile=dist-lambda/lambda.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\""
+  },
+  "dependencies": {
+    "@aws-sdk/client-cloudformation": "3.1194.0",
+    "@aws-sdk/client-cognito-identity-provider": "3.1194.0",
+    "@aws-sdk/client-dlm": "3.1194.0",
+    "@aws-sdk/client-ec2": "3.1194.0",
+    "@aws-sdk/client-route-53": "3.1194.0",
+    "@aws-sdk/client-secrets-manager": "3.1194.0",
+    "@aws-sdk/client-ssm": "3.1194.0",
+    "@aws-sdk/client-sts": "3.1194.0",
+    "@lotus-orch/shared": "*",
+    "jose": "6.3.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/pg": "8.23.1",
+    "esbuild": "^0.25.0",
+    "typescript": "7.1.2"
+  }
+}

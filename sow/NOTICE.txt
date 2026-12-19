@@ -1,0 +1,12 @@
+Copyright 2026 Lotus AI Works LLC. All rights reserved. Proprietary and confidential.
+
+All code, documentation and other work in this repository is the sole and
+exclusive property of Lotus AI Works LLC.
+
+Every source file carries the notice:
+
+    Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
+
+The only exception is the open source components listed in the preamble of
+this repository, each with its name, version and license. These stay under
+their own licenses.

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "id": "own-aws-account",
+  "title": "Your own AWS account",
+  "intro": "Make an AWS account in your own name or your business name. Press the button and follow AWS's steps. AWS asks for a card and bills you directly. When AWS says your account is ready, come back here. That can take some hours.",
+  "button": {
+    "label": "Open AWS's sign-up page",
+    "opens": "address",
+    "address": "https://portal.aws.amazon.com/billing/signup"
+  },
+  "fields": [
+    {
+      "id": "ready",
+      "label": "AWS says my account is ready",
+      "kind": "yes",
+      "required": true,
+      "help": null,
+      "pattern": null,
+      "choices": null
+    },
+    {
+      "id": "mine",
+      "label": "This account is mine, and AWS bills me for it",
+      "kind": "yes",
+      "required": true,
+      "help": null,
+      "pattern": null,
+      "choices": null
+    }
+  ],
+  "send_label": "It is done"
+}

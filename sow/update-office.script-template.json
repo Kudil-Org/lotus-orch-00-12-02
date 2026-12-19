@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0.0",
+  "id": "update-office",
+  "name": "Update the office",
+  "runs": "on-request",
+  "uses": [],
+  "timeout_minutes": 30,
+  "reports": [
+    "packages_updated",
+    "restart_needed",
+    "ubuntu",
+    "dcv",
+    "chrome",
+    "failed_at",
+    "status"
+  ],
+  "commands": "#!/bin/bash\n# Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.\n# Brings a customer's cloud machine up to date: Ubuntu's own updates, Google Chrome, and the certificate.\n# Amazon DCV is not changed here. A new version of it comes with a new first script.\n# It prints only lines of name=value. Everything else goes to the log.\nset -uo pipefail\nexec 3>&1 >>/var/log/lotus-office-update.log 2>&1\nsay() { echo \"$1\" >&3; }\nfail() { say \"failed_at=$1\"; say \"status=failed\"; exit 1; }\nexport DEBIAN_FRONTEND=noninteractive\napt-get update || fail updates\nwaiting=$(apt list --upgradable 2>/dev/null | grep -c upgradable)\napt-get -y upgrade || fail updates\ncertbot renew --quiet || fail certificate\nif [ -f /var/run/reboot-required ]; then restart=yes; else restart=no; fi\nsay \"packages_updated=$waiting\"\nsay \"restart_needed=$restart\"\nsay \"ubuntu=$(lsb_release -rs)\"\nsay \"dcv=$(dpkg-query -W -f='${Version}' nice-dcv-server)\"\nsay \"chrome=$(dpkg-query -W -f='${Version}' google-chrome-stable)\"\nsay \"status=done\"\n"
+}

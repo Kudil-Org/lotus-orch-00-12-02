@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-lambda/
+infra/.terraform/
+infra/.build/
+*.tfstate
+*.tfstate.*
+.env
+.env.*
+test-results/
+playwright-report/
+blob-report/
+packages/ui/src/generated/

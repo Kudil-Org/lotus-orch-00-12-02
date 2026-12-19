@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "id": "choose-office",
+  "title": "Choose your office",
+  "intro": "Choose how strong your machine is and where it runs. A stronger machine costs more. AWS bills you for it directly, by the hour, for as long as it exists.",
+  "button": null,
+  "fields": [
+    {
+      "id": "size",
+      "label": "Size",
+      "kind": "choice",
+      "required": true,
+      "help": "A new AWS account on AWS's Free plan can make only Low.",
+      "pattern": null,
+      "choices": [
+        {
+          "id": "low",
+          "label": "Low: 2 processors and 8 GB"
+        },
+        {
+          "id": "medium",
+          "label": "Medium: 4 processors and 16 GB"
+        },
+        {
+          "id": "high",
+          "label": "High: 8 processors and 32 GB"
+        }
+      ]
+    },
+    {
+      "id": "region",
+      "label": "Where it runs",
+      "kind": "choice",
+      "required": true,
+      "help": "Choose the place nearest to you.",
+      "pattern": null,
+      "choices": [
+        {
+          "id": "ap-south-1",
+          "label": "Mumbai"
+        },
+        {
+          "id": "us-east-1",
+          "label": "North Virginia"
+        },
+        {
+          "id": "eu-west-1",
+          "label": "Ireland"
+        }
+      ]
+    }
+  ],
+  "send_label": "Choose"
+}

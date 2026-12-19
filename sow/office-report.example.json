@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0.0",
+  "customer_guid": "0193e7a4-5c31-7b62-9f14-3b4c5d6e7f80",
+  "status": "ready",
+  "time": "2026-12-18T15:00:00Z",
+  "workflow": {
+    "id": "cloud-office",
+    "version": 1
+  },
+  "steps": [
+    {
+      "id": "welcome",
+      "kind": "say",
+      "status": "done",
+      "finished_at": "2026-12-18T09:00:05Z"
+    },
+    {
+      "id": "own-gmail",
+      "kind": "form",
+      "status": "done",
+      "finished_at": "2026-12-18T09:12:40Z"
+    },
+    {
+      "id": "own-aws-account",
+      "kind": "form",
+      "status": "done",
+      "finished_at": "2026-12-18T13:31:02Z"
+    },
+    {
+      "id": "grant-access",
+      "kind": "form",
+      "status": "done",
+      "finished_at": "2026-12-18T13:36:47Z"
+    },
+    {
+      "id": "check-access",
+      "kind": "access-check",
+      "status": "done",
+      "finished_at": "2026-12-18T13:36:52Z"
+    },
+    {
+      "id": "choose-office",
+      "kind": "form",
+      "status": "done",
+      "finished_at": "2026-12-18T13:38:15Z"
+    },
+    {
+      "id": "make-office",
+      "kind": "provision",
+      "status": "done",
+      "finished_at": "2026-12-18T14:04:33Z"
+    },
+    {
+      "id": "check-office",
+      "kind": "script",
+      "status": "done",
+      "finished_at": "2026-12-18T14:05:10Z"
+    },
+    {
+      "id": "open-desktop",
+      "kind": "desktop",
+      "status": "done",
+      "finished_at": "2026-12-18T14:05:41Z"
+    },
+    {
+      "id": "ready",
+      "kind": "say",
+      "status": "done",
+      "finished_at": "2026-12-18T14:05:42Z"
+    }
+  ],
+  "access": {
+    "state": "given",
+    "checked_at": "2026-12-18T15:00:00Z"
+  },
+  "machine": {
+    "state": "ready",
+    "size": "low",
+    "region": "ap-south-1",
+    "disk_gb": 100,
+    "made_at": "2026-12-18T13:41:09Z"
+  },
+  "installed": {
+    "script": {
+      "id": "install-office",
+      "version": 1
+    },
+    "ubuntu": "24.04",
+    "dcv": "2026.0.25174-1",
+    "chrome": "143.0.7499.109-1",
+    "helper": "3.3.6133.0",
+    "installed_at": "2026-12-18T14:04:30Z"
+  },
+  "desktop": {
+    "name": "office-example.office.example.com",
+    "certificate_until": "2027-03-18",
+    "last_opened_at": "2026-12-18T14:05:41Z"
+  },
+  "backup": {
+    "every_hours": 24,
+    "kept": 7,
+    "state": "on"
+  },
+  "last_check": {
+    "at": "2026-12-18T14:05:10Z",
+    "status": "done",
+    "reports": {
+      "disk_used_percent": "14",
+      "memory_free_mb": "5230",
+      "desktop_running": "yes",
+      "session_running": "yes",
+      "helper_running": "yes",
+      "certificate_days_left": "89",
+      "updates_waiting": "0",
+      "restart_needed": "no",
+      "ubuntu": "24.04",
+      "dcv": "2026.0.25174-1",
+      "chrome": "143.0.7499.109-1",
+      "status": "done"
+    }
+  },
+  "failure": null
+}

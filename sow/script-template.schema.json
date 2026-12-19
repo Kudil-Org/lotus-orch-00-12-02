@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://safi.ai/schemas/00/script-template/1.0.0/script-template.schema.json",
+  "$comment": "Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.",
+  "title": "Script Template",
+  "description": "One script the Service runs on a customer's cloud machine, as the machine's administrator, through AWS's own management helper. Every field is required and unknown fields are refused. A script never contains a secret, a password or a key, and nothing a customer typed is ever put into one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "runs",
+    "uses",
+    "timeout_minutes",
+    "reports",
+    "commands"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Version of this schema the Template was written for.",
+      "const": "1.0.0"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "description": "Name shown to people.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "runs": {
+      "description": "first: once, as the first thing run on a new machine. on-request: whenever a step or a job asks for it.",
+      "enum": [
+        "first",
+        "on-request"
+      ]
+    },
+    "uses": {
+      "description": "The values the Service puts into the commands, each written there as its name in double braces. desktop_name: the machine's name on the internet. verifier_address: where the desktop asks whether a token is good. page_address: the address of the Standard UI's page.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 3,
+      "items": {
+        "enum": [
+          "desktop_name",
+          "verifier_address",
+          "page_address"
+        ]
+      }
+    },
+    "timeout_minutes": {
+      "description": "The script fails if it has not ended after this many minutes.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60
+    },
+    "reports": {
+      "description": "The names the script reports. For each it prints one line, name=value. Its last line is status=done or status=failed.",
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 30,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "maxLength": 40
+      }
+    },
+    "commands": {
+      "description": "The script itself, for bash. It succeeds when it ends with code 0 and reports status=done.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "A short ID: lower-case words joined by hyphens.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "maxLength": 63
+    }
+  }
+}

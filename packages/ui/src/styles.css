@@ -1,0 +1,249 @@
+/* Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. */
+:root {
+  color-scheme: light;
+  --bg: #f5f7fb;
+  --surface: #ffffff;
+  --border: #dce2ec;
+  --text: #182230;
+  --muted: #5b6778;
+  --primary: #1a56db;
+  --primary-hover: #1546b8;
+  --danger: #b42318;
+  --danger-bg: #fef3f2;
+  --radius: 12px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.orch-shell {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+.orch-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.orch-brand {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.orch-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.orch-card-danger {
+  border-color: #fecdca;
+  background: var(--danger-bg);
+}
+
+.orch-card-title {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+}
+
+.orch-card-intro {
+  margin: 0 0 14px;
+  color: var(--text);
+}
+
+.orch-field {
+  margin-bottom: 14px;
+}
+
+.orch-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.orch-checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.orch-input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  background: #fff;
+}
+
+.orch-help {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.orch-error {
+  font-size: 0.9rem;
+  color: var(--danger);
+  margin-top: 6px;
+  font-weight: 500;
+}
+
+.orch-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.orch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.orch-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.orch-btn-primary {
+  background: var(--primary);
+  color: #fff;
+}
+
+.orch-btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.orch-btn-secondary {
+  background: #eef2f8;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.orch-btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.orch-btn-small {
+  padding: 5px 10px;
+  font-size: 0.85rem;
+  background: #eef2f8;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.orch-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.orch-msg {
+  padding: 10px 14px;
+  border-radius: 10px;
+  max-width: 85%;
+}
+
+.orch-msg-assistant {
+  align-self: flex-start;
+  background: #eef2f8;
+}
+
+.orch-msg-user {
+  align-self: flex-end;
+  background: var(--primary);
+  color: #fff;
+}
+
+.orch-composer {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.orch-desktop-frame-wrap {
+  margin-top: 10px;
+}
+
+.orch-desktop-iframe {
+  width: 100%;
+  height: 620px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #0f172a;
+}
+
+.orch-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.orch-table th,
+.orch-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.orch-action-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.orch-json-box {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 0.82rem;
+  margin-top: 12px;
+}
+
+.orch-step-list {
+  padding-left: 20px;
+  margin: 8px 0;
+}
+
+.orch-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}

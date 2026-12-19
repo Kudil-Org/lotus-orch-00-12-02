@@ -1,0 +1,25 @@
+{
+  "name": "@lotus-orch/ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../scripts/generate-ui-tools.mjs && tsc -p tsconfig.json && vite build",
+    "typecheck": "node ../../scripts/generate-ui-tools.mjs && tsc -p tsconfig.json",
+    "dev": "node ../../scripts/generate-ui-tools.mjs && vite"
+  },
+  "dependencies": {
+    "@assistant-ui/react": "0.15.42",
+    "@lotus-orch/shared": "*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  }
+}

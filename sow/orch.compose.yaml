@@ -1,0 +1,100 @@
+# Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.
+# The backend parts of Orch, on one private server in our own cloud: Windmill, its PostgreSQL, and ClickHouse.
+# The Windmill services follow Windmill's own docker-compose.yml at v1.914.0, with exact versions and no password
+# written here. Three of Windmill's own services are left out: its indexer, which that file sets to no copies;
+# windmill_extra, an editor's helper whose image has no fixed version; and caddy, a public door we do not open.
+# Every value marked ${...:?} is made by the bring-up and kept in the secret store. None is written in this file.
+name: orch
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "10"
+    compress: "true"
+x-windmill: &windmill
+  image: ghcr.io/windmill-labs/windmill:1.914.0
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  logging: *default-logging
+services:
+  db:
+    image: postgres:18.7
+    shm_size: 1g
+    restart: unless-stopped
+    volumes:
+      - db_data:/var/lib/postgresql
+    ports:
+      - "${BIND_ADDRESS:?}:5432:5432"
+    environment:
+      POSTGRES_PASSWORD: ${WINDMILL_DB_PASSWORD:?}
+      POSTGRES_DB: windmill
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+  windmill_server:
+    <<: *windmill
+    ports:
+      - "${BIND_ADDRESS:?}:8000:8000"
+    environment:
+      - DATABASE_URL=postgres://postgres:${WINDMILL_DB_PASSWORD:?}@db/windmill?sslmode=disable
+      - MODE=server
+      - BASE_URL=${WINDMILL_BASE_URL:?}
+    volumes:
+      - worker_logs:/tmp/windmill/logs
+  windmill_worker:
+    <<: *windmill
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 2048M
+    privileged: true
+    environment:
+      - DATABASE_URL=postgres://postgres:${WINDMILL_DB_PASSWORD:?}@db/windmill?sslmode=disable
+      - MODE=worker
+      - WORKER_GROUP=default
+      - FAVOR_UNSHARE_PID=true
+    volumes:
+      - worker_dependency_cache:/tmp/windmill/cache
+      - worker_logs:/tmp/windmill/logs
+  windmill_worker_native:
+    <<: *windmill
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 2048M
+    environment:
+      - DATABASE_URL=postgres://postgres:${WINDMILL_DB_PASSWORD:?}@db/windmill?sslmode=disable
+      - MODE=worker
+      - WORKER_GROUP=native
+      - NATIVE_MODE=true
+      - SLEEP_QUEUE=200
+    volumes:
+      - worker_logs:/tmp/windmill/logs
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.68.13
+    restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    ports:
+      - "${BIND_ADDRESS:?}:8123:8123"
+    environment:
+      CLICKHOUSE_DB: orch
+      CLICKHOUSE_USER: orch
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+    logging: *default-logging
+volumes:
+  db_data: null
+  worker_dependency_cache: null
+  worker_logs: null
+  clickhouse_data: null

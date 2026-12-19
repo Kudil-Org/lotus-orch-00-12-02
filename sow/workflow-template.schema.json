@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://safi.ai/schemas/00/workflow-template/2.0.0/workflow-template.schema.json",
+  "$comment": "Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.",
+  "title": "Workflow Template",
+  "description": "A plan the Service follows for one customer: its steps in order, what each step is, and what happens when a step fails. A step that shows a form names a Form Template, and a step that runs a script names a Script Template. Every field is required and unknown fields are refused. A Template never contains a secret, a password, a key or a person's private details.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "starts",
+    "steps"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Version of this schema the Template was written for.",
+      "const": "2.0.0"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "description": "Name shown to people.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "starts": {
+      "description": "What starts a run. A run starts when an invited customer first signs in.",
+      "const": "by-invitation"
+    },
+    "steps": {
+      "description": "The steps, in order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "says",
+          "form",
+          "script",
+          "needs_yes",
+          "if_it_fails",
+          "retries"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "name": {
+            "description": "The step's name, shown to people.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "kind": {
+            "description": "What the step is. say: tell the customer something. form: show a form and wait for it. access-check: check that the customer's AWS account lets us in. provision: make the customer's cloud machine and run the first script on it. script: run a script on the machine. desktop: show the customer their desktop.",
+            "enum": [
+              "say",
+              "form",
+              "access-check",
+              "provision",
+              "script",
+              "desktop"
+            ]
+          },
+          "says": {
+            "description": "What the conversation tells the customer at this step, in plain words.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "form": {
+            "description": "The ID of the Form Template a form step shows. Null for every other kind.",
+            "oneOf": [
+              {
+                "$ref": "#/$defs/id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "script": {
+            "description": "The ID of the Script Template a provision step runs first, or a script step runs. Null for every other kind.",
+            "oneOf": [
+              {
+                "$ref": "#/$defs/id"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "needs_yes": {
+            "description": "True when the step starts only after the customer has said yes to it.",
+            "type": "boolean"
+          },
+          "if_it_fails": {
+            "description": "stop: the run fails at this step. retry: try again, up to retries times, then fail. ask-again: go back to the nearest earlier form step and wait.",
+            "enum": [
+              "stop",
+              "retry",
+              "ask-again"
+            ]
+          },
+          "retries": {
+            "description": "How many more times a failed step is tried. Used only with retry.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "form"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "form": {
+                  "type": "string"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "form": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "provision",
+                    "script"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "script": {
+                  "type": "string"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "script": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "provision"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "needs_yes": {
+                  "const": true
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "if_it_fails": {
+                  "const": "retry"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "retries": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "retries": {
+                  "const": 0
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "A short ID: lower-case words joined by hyphens.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "maxLength": 63
+    }
+  }
+}

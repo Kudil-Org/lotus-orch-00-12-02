@@ -1,0 +1,28 @@
+{
+  "name": "lotus-orch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "tsc -b packages/shared packages/service packages/cli && npm run build --workspace=@lotus-orch/ui",
+    "typecheck": "tsc -b packages/shared packages/service packages/cli && npm run typecheck --workspace=@lotus-orch/ui",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "orch": "node packages/cli/dist/index.js",
+    "verify:p01": "node scripts/verify-p01.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^22.10.0",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

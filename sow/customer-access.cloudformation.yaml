@@ -1,0 +1,128 @@
+# Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.
+# The customer creates this stack in their own AWS account, in AWS's own window. It lets the Service in,
+# and deleting it takes that access away. It holds no key and no password.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Lets Lotus AI Works set up and look after one cloud office in this account. Delete this stack to take the access away.
+Parameters:
+  TrustedAccount:
+    Type: String
+    AllowedPattern: '^[0-9]{12}$'
+    Description: The AWS account the Service runs in. Filled in for you.
+  TrustedRole:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9+=,.@_-]{1,64}$'
+    Description: The name of the Service's own role in that account. Filled in for you.
+  ExternalId:
+    Type: String
+    AllowedPattern: '^[A-Za-z0-9-]{32,64}$'
+    Description: A value made for you alone. Filled in for you.
+Resources:
+  AccessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: lotus-office-access
+      Description: Taken on by the Lotus AI Works onboarding Service, and by nothing else.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${TrustedAccount}:root'
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+              ArnEquals:
+                aws:PrincipalArn: !Sub 'arn:${AWS::Partition}:iam::${TrustedAccount}:role/${TrustedRole}'
+      Policies:
+        - PolicyName: lotus-office-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: TheOfficeStack
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateStack
+                  - cloudformation:UpdateStack
+                  - cloudformation:DeleteStack
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStackResources
+                  - cloudformation:GetTemplate
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:*:${AWS::AccountId}:stack/lotus-office/*'
+              - Sid: TheMachine
+                Effect: Allow
+                Action:
+                  - ec2:Describe*
+                  - ec2:RunInstances
+                  - ec2:TerminateInstances
+                  - ec2:RebootInstances
+                  - ec2:ModifyInstanceAttribute
+                  - ec2:CreateSecurityGroup
+                  - ec2:DeleteSecurityGroup
+                  - ec2:AuthorizeSecurityGroupIngress
+                  - ec2:RevokeSecurityGroupIngress
+                  - ec2:AllocateAddress
+                  - ec2:ReleaseAddress
+                  - ec2:AssociateAddress
+                  - ec2:DisassociateAddress
+                  - ec2:CreateTags
+                  - ec2:DeleteTags
+                Resource: '*'
+              - Sid: TheMachinesOwnRoles
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:GetRole
+                  - iam:TagRole
+                  - iam:PassRole
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:CreateInstanceProfile
+                  - iam:DeleteInstanceProfile
+                  - iam:GetInstanceProfile
+                  - iam:AddRoleToInstanceProfile
+                  - iam:RemoveRoleFromInstanceProfile
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/lotus-office-machine'
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/lotus-office-backup'
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/lotus-office-machine'
+              - Sid: TheNightlyBackup
+                Effect: Allow
+                Action:
+                  - dlm:CreateLifecyclePolicy
+                  - dlm:UpdateLifecyclePolicy
+                  - dlm:DeleteLifecyclePolicy
+                  - dlm:GetLifecyclePolicy
+                  - dlm:GetLifecyclePolicies
+                  - dlm:TagResource
+                Resource: '*'
+              - Sid: TheUbuntuImage
+                Effect: Allow
+                Action: ssm:GetParameters
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:*::parameter/aws/service/canonical/ubuntu/server/24.04/*'
+              - Sid: RunAScriptOnTheMachine
+                Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ssm:*::document/AWS-RunShellScript'
+                  - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:instance/*'
+                Condition:
+                  StringEqualsIfExists:
+                    ssm:resourceTag/lotus-office: 'true'
+              - Sid: ReadWhatTheScriptSaid
+                Effect: Allow
+                Action:
+                  - ssm:GetCommandInvocation
+                  - ssm:ListCommandInvocations
+                  - ssm:DescribeInstanceInformation
+                Resource: '*'
+Outputs:
+  AccessRoleArn:
+    Description: The role the Service takes on.
+    Value: !GetAtt AccessRole.Arn

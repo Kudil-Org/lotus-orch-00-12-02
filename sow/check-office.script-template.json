@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "id": "check-office",
+  "name": "Check the office",
+  "runs": "on-request",
+  "uses": [],
+  "timeout_minutes": 5,
+  "reports": [
+    "disk_used_percent",
+    "memory_free_mb",
+    "desktop_running",
+    "session_running",
+    "helper_running",
+    "certificate_days_left",
+    "updates_waiting",
+    "restart_needed",
+    "ubuntu",
+    "dcv",
+    "chrome",
+    "status"
+  ],
+  "commands": "#!/bin/bash\n# Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.\n# Looks at a customer's cloud machine and changes nothing. It prints only lines of name=value.\nset -uo pipefail\nyesno() { if \"$@\" >/dev/null 2>&1; then echo yes; else echo no; fi; }\ndays_left=-1\nif [ -f /etc/dcv/dcv.pem ]; then\n  until=$(date -u -d \"$(openssl x509 -enddate -noout -in /etc/dcv/dcv.pem | cut -d= -f2)\" +%s)\n  days_left=$(( (until - $(date -u +%s)) / 86400 ))\nfi\necho \"disk_used_percent=$(df --output=pcent / | tail -1 | tr -dc '0-9')\"\necho \"memory_free_mb=$(free -m | awk '/^Mem:/ {print $7}')\"\necho \"desktop_running=$(yesno systemctl is-active --quiet dcvserver)\"\necho \"session_running=$(yesno sh -c '/usr/bin/dcv list-sessions | grep -q office')\"\necho \"helper_running=$(yesno systemctl is-active --quiet snap.amazon-ssm-agent.amazon-ssm-agent.service)\"\necho \"certificate_days_left=$days_left\"\necho \"updates_waiting=$(apt list --upgradable 2>/dev/null | grep -c upgradable)\"\necho \"restart_needed=$(yesno test -f /var/run/reboot-required)\"\necho \"ubuntu=$(lsb_release -rs)\"\necho \"dcv=$(dpkg-query -W -f='${Version}' nice-dcv-server 2>/dev/null)\"\necho \"chrome=$(dpkg-query -W -f='${Version}' google-chrome-stable 2>/dev/null)\"\necho \"status=done\"\n"
+}

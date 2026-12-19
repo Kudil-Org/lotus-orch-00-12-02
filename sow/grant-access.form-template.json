@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "id": "grant-access",
+  "title": "Let us in",
+  "intro": "Press the button. AWS opens its own page, already filled in. Sign in to AWS if it asks. At the foot of the page tick the one box, then press Create stack. Wait until AWS shows CREATE_COMPLETE, then come back here.",
+  "button": {
+    "label": "Open AWS to let us in",
+    "opens": "access-grant",
+    "address": null
+  },
+  "fields": [
+    {
+      "id": "account",
+      "label": "Your AWS account number",
+      "kind": "digits",
+      "required": true,
+      "help": "Twelve digits. AWS shows it at the top right, under your name.",
+      "pattern": "^[0-9]{12}$",
+      "choices": null
+    },
+    {
+      "id": "done",
+      "label": "AWS shows CREATE_COMPLETE",
+      "kind": "yes",
+      "required": true,
+      "help": "You can take our access away at any time, by deleting that stack in AWS.",
+      "pattern": null,
+      "choices": null
+    }
+  ],
+  "send_label": "It is done"
+}

@@ -1,0 +1,418 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://safi.ai/schemas/00/office-report/1.0.0/office-report.schema.json",
+  "$comment": "Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.",
+  "title": "Office Report",
+  "description": "Exactly what was made for one customer, read afresh from what exists at that moment in the Service's records and in the customer's AWS account. After a customer has left it is the last report, taken during leaving. Every field is required and unknown fields are refused. A report never contains a key, a password, a token, an email address or an AWS account number.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "customer_guid",
+    "status",
+    "time",
+    "workflow",
+    "steps",
+    "access",
+    "machine",
+    "installed",
+    "desktop",
+    "backup",
+    "last_check",
+    "failure"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "customer_guid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "status": {
+      "description": "Where the customer stands.",
+      "enum": [
+        "invited",
+        "onboarding",
+        "ready",
+        "leaving",
+        "left"
+      ]
+    },
+    "time": {
+      "description": "When the report was taken.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "description": "The Workflow Template the run is tied to."
+    },
+    "steps": {
+      "description": "Every step of the run, in order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "finished_at"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "kind": {
+            "enum": [
+              "say",
+              "form",
+              "access-check",
+              "provision",
+              "script",
+              "desktop"
+            ]
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "working",
+              "waiting",
+              "done",
+              "failed"
+            ]
+          },
+          "finished_at": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "access": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "checked_at"
+      ],
+      "properties": {
+        "state": {
+          "description": "none: not given yet. given: we can get in. gone: the customer took it away.",
+          "enum": [
+            "none",
+            "given",
+            "gone"
+          ]
+        },
+        "checked_at": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "Whether the customer's AWS account lets us in, as last checked."
+    },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "size",
+        "region",
+        "disk_gb",
+        "made_at"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "none",
+            "making",
+            "installing",
+            "ready",
+            "removed"
+          ]
+        },
+        "size": {
+          "oneOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "region": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disk_gb": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 50,
+              "maximum": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "made_at": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "The cloud machine, as AWS reports it."
+    },
+    "installed": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "script",
+            "ubuntu",
+            "dcv",
+            "chrome",
+            "helper",
+            "installed_at"
+          ],
+          "properties": {
+            "script": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "version"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/id"
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "ubuntu": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "dcv": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "chrome": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "helper": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "installed_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "description": "What the first script installed, as it reported. Null until it has run."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "desktop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "certificate_until",
+        "last_opened_at"
+      ],
+      "properties": {
+        "name": {
+          "oneOf": [
+            {
+              "description": "The machine's name on the internet.",
+              "type": "string",
+              "format": "hostname",
+              "maxLength": 253
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "certificate_until": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_opened_at": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "The desktop."
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "every_hours",
+        "kept",
+        "state"
+      ],
+      "properties": {
+        "every_hours": {
+          "oneOf": [
+            {
+              "const": 24
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kept": {
+          "oneOf": [
+            {
+              "const": 7
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "none",
+            "on",
+            "off"
+          ]
+        }
+      },
+      "description": "The nightly backup, as AWS reports it."
+    },
+    "last_check": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "status",
+            "reports"
+          ],
+          "properties": {
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "status": {
+              "enum": [
+                "done",
+                "failed"
+              ]
+            },
+            "reports": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          },
+          "description": "The newest check of Life Cycle Support. Null until one has run."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "failure": {
+      "oneOf": [
+        {
+          "description": "One plain sentence saying what is wrong, or null.",
+          "type": "string",
+          "maxLength": 400
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "maxLength": 63
+    }
+  }
+}

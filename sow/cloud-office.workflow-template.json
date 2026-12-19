@@ -1,0 +1,118 @@
+{
+  "schema_version": "2.0.0",
+  "id": "cloud-office",
+  "name": "Bring a customer into their own office in the cloud",
+  "starts": "by-invitation",
+  "steps": [
+    {
+      "id": "welcome",
+      "name": "Welcome the customer",
+      "kind": "say",
+      "says": "Welcome. I will take you into your own office in the cloud, one step at a time. You can stop at any step and come back later.",
+      "form": null,
+      "script": null,
+      "needs_yes": false,
+      "if_it_fails": "stop",
+      "retries": 0
+    },
+    {
+      "id": "own-gmail",
+      "name": "Their own Gmail",
+      "kind": "form",
+      "says": "First you need a Gmail address of your own, in your name or your business name. You make it yourself, and only you know its password.",
+      "form": "own-gmail",
+      "script": null,
+      "needs_yes": false,
+      "if_it_fails": "stop",
+      "retries": 0
+    },
+    {
+      "id": "own-aws-account",
+      "name": "Their own AWS account",
+      "kind": "form",
+      "says": "Next you need an AWS account of your own. You make it yourself with your own card, and AWS bills you directly. We never see your card.",
+      "form": "own-aws-account",
+      "script": null,
+      "needs_yes": false,
+      "if_it_fails": "stop",
+      "retries": 0
+    },
+    {
+      "id": "grant-access",
+      "name": "Let us in",
+      "kind": "form",
+      "says": "Now you let us into your AWS account, so that we can set up your office. You do it in AWS's own window. We never ask for a key or a password.",
+      "form": "grant-access",
+      "script": null,
+      "needs_yes": false,
+      "if_it_fails": "stop",
+      "retries": 0
+    },
+    {
+      "id": "check-access",
+      "name": "Check the access",
+      "kind": "access-check",
+      "says": "I am checking that your AWS account lets us in.",
+      "form": null,
+      "script": null,
+      "needs_yes": false,
+      "if_it_fails": "ask-again",
+      "retries": 0
+    },
+    {
+      "id": "choose-office",
+      "name": "Choose the office",
+      "kind": "form",
+      "says": "Choose the size of your machine and where it runs.",
+      "form": "choose-office",
+      "script": null,
+      "needs_yes": false,
+      "if_it_fails": "stop",
+      "retries": 0
+    },
+    {
+      "id": "make-office",
+      "name": "Make the cloud machine",
+      "kind": "provision",
+      "says": "I am ready to make your machine in your own AWS account. From then on AWS bills you for it. Shall I go ahead?",
+      "form": null,
+      "script": "install-office",
+      "needs_yes": true,
+      "if_it_fails": "ask-again",
+      "retries": 0
+    },
+    {
+      "id": "check-office",
+      "name": "Check the office",
+      "kind": "script",
+      "says": "I am checking that everything on your machine works.",
+      "form": null,
+      "script": "check-office",
+      "needs_yes": false,
+      "if_it_fails": "retry",
+      "retries": 2
+    },
+    {
+      "id": "open-desktop",
+      "name": "Open the desktop",
+      "kind": "desktop",
+      "says": "Your office is ready. Here is your desktop.",
+      "form": null,
+      "script": null,
+      "needs_yes": false,
+      "if_it_fails": "stop",
+      "retries": 0
+    },
+    {
+      "id": "ready",
+      "name": "Say it is ready",
+      "kind": "say",
+      "says": "You are in. Ask me to open your office whenever you want to work.",
+      "form": null,
+      "script": null,
+      "needs_yes": false,
+      "if_it_fails": "stop",
+      "retries": 0
+    }
+  ]
+}

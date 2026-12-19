@@ -1,0 +1,22 @@
+{
+  "name": "@lotus-orch/cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cloudfront": "3.1194.0",
+    "@aws-sdk/client-s3": "3.1194.0",
+    "@aws-sdk/client-ssm": "3.1194.0",
+    "@lotus-orch/shared": "*",
+    "js-yaml": "5.6.1"
+  },
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.10.0",
+    "typescript": "7.1.2"
+  }
+}

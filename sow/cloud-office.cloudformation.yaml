@@ -1,0 +1,156 @@
+# Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.
+# One customer's cloud office, made in the customer's own AWS account by the Service, as the stack lotus-office.
+# It holds no key and no password. The first script is not in this file. The Service runs it once the machine answers.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: One cloud office - a machine with Ubuntu 24.04, an address that stays, and a backup every night kept for seven days.
+Parameters:
+  Size:
+    Type: String
+    AllowedValues: [low, medium, high]
+    Description: Low is 2 processors and 8 GB. Medium is 4 and 16 GB. High is 8 and 32 GB.
+  DiskGb:
+    Type: Number
+    Default: 100
+    MinValue: 50
+    MaxValue: 500
+    Description: The size of the machine's disk.
+  Image:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Ubuntu Server 24.04 on Intel, as Canonical publishes it in this Region.
+Mappings:
+  Sizes:
+    low:
+      Type: m7i-flex.large
+    medium:
+      Type: m7i-flex.xlarge
+    high:
+      Type: m7i-flex.2xlarge
+Resources:
+  MachineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: lotus-office-machine
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore'
+      Policies:
+        - PolicyName: desktop-licence
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::dcv-license.${AWS::Region}/*'
+  MachineProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: lotus-office-machine
+      Roles:
+        - !Ref MachineRole
+  Door:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: The desktop on 8443, and 80 for renewing its certificate. Nothing else comes in.
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8443
+          ToPort: 8443
+          CidrIp: 0.0.0.0/0
+          Description: The desktop, for a caller with a token the Service gave
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: The certificate's renewal
+      Tags:
+        - Key: lotus-office
+          Value: 'true'
+  Machine:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref Image
+      InstanceType: !FindInMap [Sizes, !Ref Size, Type]
+      IamInstanceProfile: !Ref MachineProfile
+      SecurityGroupIds:
+        - !GetAtt Door.GroupId
+      MetadataOptions:
+        HttpTokens: required
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: !Ref DiskGb
+            Encrypted: true
+            DeleteOnTermination: true
+      PropagateTagsToVolumeOnCreation: true
+      Tags:
+        - Key: Name
+          Value: lotus-office
+        - Key: lotus-office
+          Value: 'true'
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          snap list amazon-ssm-agent >/dev/null 2>&1 || snap install amazon-ssm-agent --classic
+          systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Machine
+      Tags:
+        - Key: lotus-office
+          Value: 'true'
+  BackupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: lotus-office-backup
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: dlm.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole'
+  NightlyBackup:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: A backup of the office every night - kept for seven days
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt BackupRole.Arn
+      PolicyDetails:
+        PolicyType: EBS_SNAPSHOT_MANAGEMENT
+        ResourceTypes:
+          - INSTANCE
+        TargetTags:
+          - Key: lotus-office
+            Value: 'true'
+        Schedules:
+          - Name: nightly
+            CopyTags: true
+            CreateRule:
+              Interval: 24
+              IntervalUnit: HOURS
+              Times:
+                - '20:30'
+            RetainRule:
+              Count: 7
+Outputs:
+  MachineId:
+    Description: The machine.
+    Value: !Ref Machine
+  MachineAddress:
+    Description: The address that stays with the machine.
+    Value: !GetAtt Address.PublicIp
+  BackupPolicy:
+    Description: The nightly backup.
+    Value: !Ref NightlyBackup

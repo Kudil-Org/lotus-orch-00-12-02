@@ -1,0 +1,269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://safi.ai/schemas/00/form-template/1.0.0/form-template.schema.json",
+  "$comment": "Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. SOW 00/12/02: Orch.",
+  "title": "Form Template",
+  "description": "One form shown to a customer inside the conversation: its words, one optional button, its questions, and what counts as a good answer. Every field is required and unknown fields are refused. A form never asks for a password, a key, a token, a code or a card number.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "intro",
+    "button",
+    "fields",
+    "send_label"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Version of this schema the Template was written for.",
+      "const": "1.0.0"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "title": {
+      "description": "The form's heading.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "intro": {
+      "description": "What the customer reads above the questions: what to do, in plain words.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1200
+    },
+    "button": {
+      "description": "One button above the questions, or null. It opens a fixed address, or the access grant the Service builds for this customer.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "label",
+            "opens",
+            "address"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "opens": {
+              "description": "address: the fixed address below. access-grant: AWS's own page, with this customer's values filled in by the Service.",
+              "enum": [
+                "address",
+                "access-grant"
+              ]
+            },
+            "address": {
+              "description": "A fixed https address, or null for access-grant.",
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?$",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "opens": {
+                    "const": "address"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "address": {
+                    "type": "string"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "address": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "fields": {
+      "description": "The questions, in order.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "required",
+          "help",
+          "pattern",
+          "choices"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "label": {
+            "description": "The question, as the customer reads it.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "kind": {
+            "description": "text: a line of words. email: an email address. digits: digits only. choice: one of the choices. yes: a box the customer ticks.",
+            "enum": [
+              "text",
+              "email",
+              "digits",
+              "choice",
+              "yes"
+            ]
+          },
+          "required": {
+            "description": "True when the form cannot be sent without it. A required yes must be ticked.",
+            "type": "boolean"
+          },
+          "help": {
+            "description": "One more line of help under the question, or null.",
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pattern": {
+            "description": "A regular expression the whole answer must match, for text and digits, or null.",
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "format": "regex"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "choices": {
+            "description": "The choices of a choice question, or null.",
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 12,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "choice"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "choices": {
+                  "type": "array"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "choices": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "email",
+                    "choice",
+                    "yes"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "pattern": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "send_label": {
+      "description": "The words on the button that sends the form.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "A short ID: lower-case words joined by hyphens.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "maxLength": 63
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "id": "own-gmail",
+  "title": "Your own Gmail",
+  "intro": "Make a Gmail address in your own name or your business name. Press the button, follow Google's steps, then come back here. If you already have one that only you use, you can give that one.",
+  "button": {
+    "label": "Open Google's sign-up page",
+    "opens": "address",
+    "address": "https://accounts.google.com/signup"
+  },
+  "fields": [
+    {
+      "id": "address",
+      "label": "Your Gmail address",
+      "kind": "email",
+      "required": true,
+      "help": "We write to you at this address. We never ask for its password.",
+      "pattern": null,
+      "choices": null
+    },
+    {
+      "id": "mine",
+      "label": "I made this address myself, and only I know its password",
+      "kind": "yes",
+      "required": true,
+      "help": null,
+      "pattern": null,
+      "choices": null
+    }
+  ],
+  "send_label": "It is done"
+}

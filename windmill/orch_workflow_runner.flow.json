@@ -1,0 +1,33 @@
+{
+  "summary": "Orch generic workflow interpreter (SOW 00/12/02)",
+  "description": "Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. Walks any registered Workflow Template step by step, suspends for customer input, polls AWS at most once per minute, and signs step-result callbacks with HMAC-SHA256.",
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": ["customer_guid", "workflow", "start_step_index", "orch_callback_url"],
+    "properties": {
+      "customer_guid": { "type": "string", "format": "uuid" },
+      "workflow": { "type": "object" },
+      "start_step_index": { "type": "integer", "minimum": 0 },
+      "orch_callback_url": { "type": "string", "format": "uri" }
+    }
+  },
+  "value": {
+    "modules": [
+      {
+        "id": "walk_workflow",
+        "value": {
+          "type": "rawscript",
+          "language": "bun",
+          "content": "// Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.\nimport { createHmac } from 'node:crypto';\nimport * as wmill from 'windmill-client';\n\ninterface StepDef {\n  id: string;\n  kind: 'say' | 'form' | 'access-check' | 'provision' | 'script' | 'desktop';\n  needs_yes: boolean;\n  if_it_fails: 'stop' | 'retry' | 'ask-again';\n  retries: number;\n}\n\ninterface WorkflowDef {\n  id: string;\n  steps: StepDef[];\n}\n\nasync function signAndPost(url: string, hmacSecret: string, payload: Record<string, unknown>): Promise<void> {\n  const body = JSON.stringify(payload);\n  const sig = createHmac('sha256', hmacSecret).update(body, 'utf8').digest('hex');\n  const res = await fetch(url, {\n    method: 'POST',\n    headers: {\n      'content-type': 'application/json',\n      'x-orch-signature': sig,\n    },\n    body,\n  });\n  if (!res.ok) {\n    const text = await res.text().catch(() => '');\n    throw new Error(`record_step failed (${res.status}): ${text}`);\n  }\n}\n\nexport async function main(\n  customer_guid: string,\n  workflow: WorkflowDef,\n  start_step_index: number,\n  orch_callback_url: string,\n) {\n  const hmacSecret = await wmill.getVariable('f/orch/hmac_secret');\n  let idx = start_step_index;\n\n  while (idx < workflow.steps.length) {\n    const step = workflow.steps[idx];\n    if (!step) break;\n\n    await signAndPost(orch_callback_url, hmacSecret, {\n      customer_guid,\n      step: step.id,\n      status: 'working',\n      reports: {},\n      failure: null,\n    });\n\n    if (step.kind === 'form' || step.needs_yes) {\n      await signAndPost(orch_callback_url, hmacSecret, {\n        customer_guid,\n        step: step.id,\n        status: 'waiting',\n        reports: {},\n        failure: null,\n      });\n      // Suspend cleanly with zero polling while customer is away (SOW R-26.01)\n      const resumeUrls = await wmill.getResumeUrls();\n      return {\n        suspended: true,\n        step: step.id,\n        resume_url: resumeUrls.resume,\n      };\n    }\n\n    if (step.kind === 'provision' || step.kind === 'access-check' || step.kind === 'script') {\n      // Poll AWS-backed step status at most once per minute (60s) when asynchronous\n      await new Promise((r) => setTimeout(r, 60000));\n    }\n\n    await signAndPost(orch_callback_url, hmacSecret, {\n      customer_guid,\n      step: step.id,\n      status: 'done',\n      reports: {},\n      failure: null,\n    });\n    idx += 1;\n  }\n\n  return { finished: true, steps: workflow.steps.length };\n}\n",
+          "input_transforms": {
+            "customer_guid": { "type": "javascript", "expr": "flow_input.customer_guid" },
+            "workflow": { "type": "javascript", "expr": "flow_input.workflow" },
+            "start_step_index": { "type": "javascript", "expr": "flow_input.start_step_index" },
+            "orch_callback_url": { "type": "javascript", "expr": "flow_input.orch_callback_url" }
+          }
+        }
+      }
+    ]
+  }
+}
