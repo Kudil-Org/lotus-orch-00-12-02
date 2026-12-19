@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
+try { process.loadEnvFile?.(resolve(import.meta.dirname, '../.env')); } catch {}
 import {
   OrchProblemError,
   SchemaRegistry,
