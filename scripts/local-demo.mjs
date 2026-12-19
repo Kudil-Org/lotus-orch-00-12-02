@@ -301,15 +301,19 @@ async function main() {
         const upstream = await fetch(targetUrl, {
           method: 'POST',
           headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(8000),
           body: Buffer.concat(chunks).toString('utf8'),
         });
         const txt = await upstream.text();
-        res.writeHead(upstream.status, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
+        if (!upstream.ok) {
+          throw new Error(`Upstream ${upstream.status}`);
+        }
+        res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
         res.end(txt);
       } catch {
         res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
         res.end(JSON.stringify({
-          choices: [{ message: { role: 'assistant', content: 'Your step is updated. Continue using the form below.' } }],
+          choices: [{ message: { role: 'assistant', content: 'I am connected to Orch. Use the interactive form, desktop viewer, or operator controls below to continue.' } }],
         }));
       }
     });

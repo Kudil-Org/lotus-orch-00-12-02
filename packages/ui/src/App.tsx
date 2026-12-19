@@ -77,6 +77,60 @@ function AssistantMessage() {
   );
 }
 
+function OrchChatCard({
+  modelAdapter,
+  run,
+  systemNotices,
+}: {
+  modelAdapter: ChatModelAdapter;
+  run: UiRunRecord | null;
+  systemNotices: string[];
+}) {
+  const runtime = useLocalRuntime(modelAdapter);
+  return (
+    <AssistantRuntimeProvider runtime={runtime}>
+      <div className="orch-card">
+        <ThreadPrimitive.Root>
+          <ThreadPrimitive.Viewport className="orch-thread">
+            {run?.steps
+              .filter((s) => s.kind === 'say' && s.status === 'done')
+              .map((s) => (
+                <div key={s.id} className="orch-msg orch-msg-assistant" data-testid={`say-step-${s.id}`}>
+                  {s.name}
+                </div>
+              ))}
+            {run?.waiting_for?.says && (
+              <div className="orch-msg orch-msg-assistant" data-testid="waiting-says">
+                {run.waiting_for.says}
+              </div>
+            )}
+            {systemNotices.map((n, idx) => (
+              <div key={idx} className="orch-msg orch-msg-assistant">
+                {n}
+              </div>
+            ))}
+            <ThreadPrimitive.Messages
+              components={{
+                UserMessage,
+                AssistantMessage,
+              }}
+            />
+          </ThreadPrimitive.Viewport>
+          <ComposerPrimitive.Root className="orch-composer">
+            <ComposerPrimitive.Input
+              className="orch-input"
+              placeholder="Ask a question or ask to open your office…"
+            />
+            <ComposerPrimitive.Send className="orch-btn orch-btn-primary">
+              Send
+            </ComposerPrimitive.Send>
+          </ComposerPrimitive.Root>
+        </ThreadPrimitive.Root>
+      </div>
+    </AssistantRuntimeProvider>
+  );
+}
+
 export function App() {
   const [config, setConfig] = useState<RuntimeConfig>(() => ({
     endpointUrl: import.meta.env.VITE_ORCH_ENDPOINT ?? window.location.origin,
@@ -188,22 +242,32 @@ export function App() {
           })),
         ];
 
-        const reply = await runModelTurn({
-          litellmEndpoint: config.litellmEndpoint,
-          model: config.litellmModel ?? 'gpt-4o-mini',
-          messages: modelMessages,
-          tools: GENERATED_TOOLS,
-          orchClient: client,
-        });
-
-        await loadState();
-        return { content: [{ type: 'text', text: reply }] };
+        try {
+          const reply = await runModelTurn({
+            litellmEndpoint: config.litellmEndpoint,
+            model: config.litellmModel ?? 'gpt-4o-mini',
+            messages: modelMessages,
+            tools: GENERATED_TOOLS,
+            orchClient: client,
+          });
+          await loadState();
+          return { content: [{ type: 'text', text: reply }] };
+        } catch {
+          return {
+            content: [
+              {
+                type: 'text',
+                text: activeCustomer
+                  ? `You are currently at "${run?.waiting_for?.step ?? activeCustomer.step ?? 'ready'}" (office: ${activeCustomer.office.state}).`
+                  : `Operator view loaded (${customers.length} customer record(s)).`,
+              },
+            ],
+          };
+        }
       },
     }),
-    [activeCustomer, client, config.litellmEndpoint, config.litellmModel, loadState, run?.waiting_for?.step],
+    [activeCustomer, client, config.litellmEndpoint, config.litellmModel, customers.length, loadState, run?.waiting_for?.step],
   );
-
-  const runtime = useLocalRuntime(modelAdapter);
 
   function notifyModelFormSubmitted(stepId: string, newStatus: string) {
     // SOW W31 / A12: Tell the model only that the form was sent — never any form answers.
@@ -311,10 +375,17 @@ export function App() {
   function handleSignOut() {
     window.sessionStorage.removeItem('orch_token');
     setToken('');
+    setTokenDraft('');
     setCustomers([]);
     setRun(null);
     setDesktop(null);
+    setDesktopErr(null);
     setRemoval(null);
+    setRemovalErr(null);
+    setShowRemoval(false);
+    setConsentNote(null);
+    setError(null);
+    setSystemNotices([]);
   }
 
   const cognitoHost = config.cognitoDomain
@@ -385,45 +456,13 @@ export function App() {
           </form>
         </div>
       ) : (
-        <AssistantRuntimeProvider runtime={runtime}>
-          <div className="orch-card">
-            <ThreadPrimitive.Root>
-              <ThreadPrimitive.Viewport className="orch-thread">
-                {run?.steps
-                  .filter((s) => s.kind === 'say' && s.status === 'done')
-                  .map((s) => (
-                    <div key={s.id} className="orch-msg orch-msg-assistant" data-testid={`say-step-${s.id}`}>
-                      {s.name}
-                    </div>
-                  ))}
-                {run?.waiting_for?.says && (
-                  <div className="orch-msg orch-msg-assistant" data-testid="waiting-says">
-                    {run.waiting_for.says}
-                  </div>
-                )}
-                {systemNotices.map((n, idx) => (
-                  <div key={idx} className="orch-msg orch-msg-assistant">
-                    {n}
-                  </div>
-                ))}
-                <ThreadPrimitive.Messages
-                  components={{
-                    UserMessage,
-                    AssistantMessage,
-                  }}
-                />
-              </ThreadPrimitive.Viewport>
-              <ComposerPrimitive.Root className="orch-composer">
-                <ComposerPrimitive.Input
-                  className="orch-input"
-                  placeholder="Ask a question or ask to open your office…"
-                />
-                <ComposerPrimitive.Send className="orch-btn orch-btn-primary">
-                  Send
-                </ComposerPrimitive.Send>
-              </ComposerPrimitive.Root>
-            </ThreadPrimitive.Root>
-          </div>
+        <>
+          <OrchChatCard
+            key={token}
+            modelAdapter={modelAdapter}
+            run={run}
+            systemNotices={systemNotices}
+          />
 
           {error && (
             <div className="orch-card orch-error" role="alert" data-testid="global-error">
@@ -491,7 +530,7 @@ export function App() {
               )}
             </>
           )}
-        </AssistantRuntimeProvider>
+        </>
       )}
     </div>
   );

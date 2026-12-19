@@ -19,8 +19,9 @@ export async function runModelTurn(params: {
   messages: ModelMessage[];
   tools: OpenApiToolSpec[];
   orchClient: OrchApiClient;
+  timeoutMs?: number;
 }): Promise<string> {
-  const { litellmEndpoint, model, apiKey, messages, tools, orchClient } = params;
+  const { litellmEndpoint, model, apiKey, messages, tools, orchClient, timeoutMs = 12000 } = params;
   const endpoint = `${litellmEndpoint.replace(/\/+$/, '')}/v1/chat/completions`;
 
   const openAiTools = tools.map((t) => ({
@@ -42,9 +43,12 @@ export async function runModelTurn(params: {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers,
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         model,
         messages: convo,
+        max_tokens: 1024,
+        stream: false,
         tools: openAiTools,
       }),
     });
@@ -55,6 +59,7 @@ export async function runModelTurn(params: {
       choices?: Array<{
         message?: {
           content?: string | null;
+          reasoning_content?: string | null;
           tool_calls?: Array<{
             id: string;
             type: 'function';
@@ -69,7 +74,8 @@ export async function runModelTurn(params: {
       return 'Your onboarding run is updated.';
     }
     if (!msg.tool_calls || msg.tool_calls.length === 0) {
-      return msg.content ?? 'Ready for your next step.';
+      const text = msg.content?.trim() || msg.reasoning_content?.trim();
+      return text || 'Ready for your next step.';
     }
 
     convo.push({
