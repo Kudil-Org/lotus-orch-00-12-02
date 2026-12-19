@@ -1,7 +1,7 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
-import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { OrchCliError, OrchHttpClient } from '../http-client.js';
+import { runCommand } from './exec.js';
 
 export async function runBringDown(repoRoot: string): Promise<void> {
   const endpoint = process.env.ORCH_ENDPOINT?.trim();
@@ -30,7 +30,7 @@ export async function runBringDown(repoRoot: string): Promise<void> {
   const route53ZoneId = process.env.ORCH_ROUTE53_ZONE_ID?.trim() ?? '';
 
   const infraDir = resolve(repoRoot, 'infra');
-  execFileSync(
+  runCommand(
     'tofu',
     [
       'destroy',
@@ -44,7 +44,8 @@ export async function runBringDown(repoRoot: string): Promise<void> {
       `-var=route53_domain=${route53Domain}`,
       `-var=route53_zone_id=${route53ZoneId}`,
     ],
-    { cwd: infraDir, stdio: 'inherit' },
+    infraDir,
+    true,
   );
   console.log('bring-down completed: all provider resources removed.');
 }

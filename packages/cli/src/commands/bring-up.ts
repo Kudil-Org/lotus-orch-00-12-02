@@ -1,5 +1,4 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
-import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CloudFrontClient, CreateInvalidationCommand } from '@aws-sdk/client-cloudfront';
@@ -8,6 +7,7 @@ import { GetCommandInvocationCommand, SendCommandCommand, SSMClient } from '@aws
 import * as yaml from 'js-yaml';
 import type { TemplateKind } from '@lotus-orch/shared';
 import { OrchCliError, OrchHttpClient } from '../http-client.js';
+import { runCommand } from './exec.js';
 
 interface ComposeService {
   image?: string;
@@ -24,14 +24,6 @@ function requireEnv(name: string): string {
     throw new OrchCliError(`Missing required environment variable: ${name}`);
   }
   return val;
-}
-
-function runCmd(cmd: string, args: string[], cwd: string): string {
-  return execFileSync(cmd, args, {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
 }
 
 function contentTypeFor(file: string): string {
@@ -99,15 +91,15 @@ export async function runBringUp(repoRoot: string): Promise<void> {
   const expectedImages = extractExpectedImagesFromCompose(resolve(sowDir, 'orch.compose.yaml'));
 
   // 1. Build service Lambda bundle & UI dist
-  runCmd('npm', ['run', 'build', '--workspace=@lotus-orch/shared'], repoRoot);
-  runCmd('npm', ['run', 'build', '--workspace=@lotus-orch/service'], repoRoot);
-  runCmd('npm', ['run', 'bundle:lambda', '--workspace=@lotus-orch/service'], repoRoot);
-  runCmd('npm', ['run', 'build', '--workspace=@lotus-orch/ui'], repoRoot);
+  runCommand('npm', ['run', 'build', '--workspace=@lotus-orch/shared'], repoRoot);
+  runCommand('npm', ['run', 'build', '--workspace=@lotus-orch/service'], repoRoot);
+  runCommand('npm', ['run', 'bundle:lambda', '--workspace=@lotus-orch/service'], repoRoot);
+  runCommand('npm', ['run', 'build', '--workspace=@lotus-orch/ui'], repoRoot);
 
   // 2. Apply OpenTofu infrastructure
   const infraDir = resolve(repoRoot, 'infra');
-  runCmd('tofu', ['init', '-input=false'], infraDir);
-  runCmd(
+  runCommand('tofu', ['init', '-input=false'], infraDir, true);
+  runCommand(
     'tofu',
     [
       'apply',
@@ -122,9 +114,10 @@ export async function runBringUp(repoRoot: string): Promise<void> {
       `-var=route53_zone_id=${route53ZoneId}`,
     ],
     infraDir,
+    true,
   );
 
-  const outputs = JSON.parse(runCmd('tofu', ['output', '-json'], infraDir)) as Record<
+  const outputs = JSON.parse(runCommand('tofu', ['output', '-json'], infraDir)) as Record<
     string,
     { value: string }
   >;
@@ -183,18 +176,28 @@ export async function runBringUp(repoRoot: string): Promise<void> {
   const pgSchemaB64 = Buffer.from(
     readFileSync(resolve(repoRoot, 'packages/service/src/db/schema.sql'), 'utf8'),
   ).toString('base64');
+  const flowJson = JSON.parse(
+    readFileSync(resolve(repoRoot, 'windmill/orch_workflow_runner.flow.json'), 'utf8'),
+  ) as Record<string, unknown>;
+  const flowCreateB64 = Buffer.from(
+    JSON.stringify({ path: 'f/orch/workflow_runner', ...flowJson }),
+  ).toString('base64');
 
   const script = [
     '#!/bin/bash',
     'set -euo pipefail',
+    'cloud-init status --wait >/dev/null 2>&1 || true',
     `SECRET_JSON=$(aws secretsmanager get-secret-value --region ${awsRegion} --secret-id ${secretArn} --query SecretString --output text)`,
     'export WINDMILL_DB_PASSWORD=$(echo "$SECRET_JSON" | jq -r .windmill_db_password)',
     'export CLICKHOUSE_PASSWORD=$(echo "$SECRET_JSON" | jq -r .clickhouse_password)',
+    'export WINDMILL_HMAC_SECRET=$(echo "$SECRET_JSON" | jq -r .windmill_hmac_secret)',
+    'export EXISTING_WM_TOKEN=$(echo "$SECRET_JSON" | jq -r ".windmill_api_token // empty")',
     `export BIND_ADDRESS=${backendPrivateIp}`,
     `export WINDMILL_BASE_URL=http://${backendPrivateIp}:8000`,
     `echo '${composeB64}' | base64 -d > /opt/orch/orch.compose.yaml`,
     `echo '${clickhouseSqlB64}' | base64 -d > /opt/orch/events.clickhouse.sql`,
     `echo '${pgSchemaB64}' | base64 -d > /opt/orch/schema.sql`,
+    `echo '${flowCreateB64}' | base64 -d > /opt/orch/flow-create.json`,
     'docker compose -f /opt/orch/orch.compose.yaml pull',
     'docker compose -f /opt/orch/orch.compose.yaml up -d',
     'for i in $(seq 1 30); do',
@@ -204,6 +207,16 @@ export async function runBringUp(repoRoot: string): Promise<void> {
     `PGPASSWORD="$WINDMILL_DB_PASSWORD" psql -h ${backendPrivateIp} -U postgres -tc "SELECT 1 FROM pg_database WHERE datname = 'orch'" | grep -q 1 || PGPASSWORD="$WINDMILL_DB_PASSWORD" psql -h ${backendPrivateIp} -U postgres -c "CREATE DATABASE orch"`,
     `PGPASSWORD="$WINDMILL_DB_PASSWORD" psql -h ${backendPrivateIp} -U postgres -d orch -f /opt/orch/schema.sql`,
     `curl -fsS -u "orch:$CLICKHOUSE_PASSWORD" "http://${backendPrivateIp}:8123/?database=orch" --data-binary @/opt/orch/events.clickhouse.sql`,
+    `WM_TOKEN=$(curl -fsS -X POST "http://${backendPrivateIp}:8000/api/auth/login" -H "Content-Type: application/json" -d '{"email":"admin@windmill.dev","password":"changeme"}' | tr -d '"')`,
+    `curl -sS -o /dev/null -X POST "http://${backendPrivateIp}:8000/api/workspaces/create" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" -d '{"id":"orch","name":"orch","username":"admin"}' || true`,
+    `VAR_BODY=$(jq -nc --arg val "$WINDMILL_HMAC_SECRET" '{path:"f/orch/hmac_secret",value:$val,is_secret:true,description:"Orch HMAC secret"}')`,
+    `curl -fsS -X POST "http://${backendPrivateIp}:8000/api/w/orch/variables/create" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" -d "$VAR_BODY" >/dev/null 2>&1 || curl -fsS -X POST "http://${backendPrivateIp}:8000/api/w/orch/variables/update/f/orch/hmac_secret" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" -d "$(jq -nc --arg val "$WINDMILL_HMAC_SECRET" '{value:$val}')" >/dev/null`,
+    `curl -fsS -X POST "http://${backendPrivateIp}:8000/api/w/orch/flows/create" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" --data-binary @/opt/orch/flow-create.json >/dev/null 2>&1 || curl -fsS -X POST "http://${backendPrivateIp}:8000/api/w/orch/flows/update/f/orch/workflow_runner" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" --data-binary @/opt/orch/flow-create.json >/dev/null`,
+    'if [ -z "$EXISTING_WM_TOKEN" ]; then',
+    `  EXISTING_WM_TOKEN=$(curl -fsS -X POST "http://${backendPrivateIp}:8000/api/users/tokens/create" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" -d '{"label":"orch-lambda"}' | tr -d '"')`,
+    `  UPDATED_SECRET=$(echo "$SECRET_JSON" | jq -c --arg tok "$EXISTING_WM_TOKEN" '. + {windmill_api_token:$tok}')`,
+    `  aws secretsmanager put-secret-value --region ${awsRegion} --secret-id ${secretArn} --secret-string "$UPDATED_SECRET" >/dev/null`,
+    'fi',
     'docker compose -f /opt/orch/orch.compose.yaml ps --format "{{.Name}} {{.Image}}"',
     ...expectedImages.map((img) => `docker image inspect --format "${img} {{index .RepoDigests 0}}" ${img}`),
   ].join('\n');

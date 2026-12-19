@@ -7,7 +7,7 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "bundle:lambda": "esbuild dist/lambda.js --bundle --platform=node --target=node22 --format=esm --outfile=dist-lambda/lambda.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\""
+    "bundle:lambda": "esbuild dist/lambda.js --bundle --platform=node --target=node22 --format=esm --outfile=dist-lambda/lambda.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && node scripts/copy-lambda-schemas.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-cloudformation": "3.1194.0",
