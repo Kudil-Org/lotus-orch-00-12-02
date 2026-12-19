@@ -27,6 +27,7 @@ import {
 interface RuntimeConfig {
   endpointUrl: string;
   cognitoRegion: string;
+  cognitoDomain?: string;
   cognitoUserPoolId: string;
   cognitoAppClientId: string;
   litellmEndpoint: string;
@@ -316,8 +317,13 @@ export function App() {
     setRemoval(null);
   }
 
-  const cognitoLoginUrl = config.cognitoUserPoolId && config.cognitoAppClientId
-    ? `https://${config.cognitoUserPoolId}.auth.${config.cognitoRegion}.amazoncognito.com/login?client_id=${encodeURIComponent(config.cognitoAppClientId)}&response_type=token&scope=openid+email+profile&redirect_uri=${encodeURIComponent(window.location.origin)}`
+  const cognitoHost = config.cognitoDomain
+    ? config.cognitoDomain
+    : config.cognitoUserPoolId
+      ? `${config.cognitoUserPoolId.replace(/_/g, '').toLowerCase()}.auth.${config.cognitoRegion}.amazoncognito.com`
+      : '';
+  const cognitoLoginUrl = cognitoHost && config.cognitoAppClientId
+    ? `https://${cognitoHost}/login?client_id=${encodeURIComponent(config.cognitoAppClientId)}&response_type=token&scope=openid+email+profile&redirect_uri=${encodeURIComponent(window.location.origin)}`
     : null;
 
   return (

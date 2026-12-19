@@ -323,8 +323,8 @@ async function main() {
       res.end(JSON.stringify({
         endpointUrl: 'http://127.0.0.1:4000',
         cognitoRegion: 'ap-southeast-2',
-        cognitoUserPoolId: 'ap-southeast-2_Du9YIu8xz',
-        cognitoAppClientId: '5b7p9dtjcq21ndmtu3cctgfm8q',
+        cognitoUserPoolId: '',
+        cognitoAppClientId: '',
         litellmEndpoint: 'http://127.0.0.1:4001',
         litellmModel: process.env.ORCH_DEMO_LLM_MODEL || 'z-ai/glm-5.3-flash',
       }));
