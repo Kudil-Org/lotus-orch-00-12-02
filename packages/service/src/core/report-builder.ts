@@ -1,5 +1,5 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
-import type { OfficeReport, SchemaRegistry, StepResult } from '@lotus-orch/shared';
+import type { OfficeReport, SchemaRegistry, StepResult, WorkflowTemplate } from '@lotus-orch/shared';
 import type { AwsFreshOfficeInspection } from '../aws/gateway.js';
 import type { StoredCustomer, StoredOffice, StoredRun } from '../store/types.js';
 import type { OfficeJob } from '@lotus-orch/shared';
@@ -30,11 +30,11 @@ export function renderScriptCommands(
   for (const key of uses) {
     const value =
       key === 'desktop_name'
-        ? vars.desktop_name ?? ''
+        ? (vars.desktop_name ?? '')
         : key === 'verifier_address'
-          ? vars.verifier_address ?? ''
+          ? (vars.verifier_address ?? '')
           : key === 'page_address'
-            ? vars.page_address ?? ''
+            ? (vars.page_address ?? '')
             : '';
     // Only allow safe non-shell-breaking values (hostnames / https URLs)
     if (/['"\n\r`$\\]/.test(value)) {
@@ -53,6 +53,8 @@ export function buildOfficeReport(params: {
   freshAws: AwsFreshOfficeInspection | null;
   latestCheck: OfficeJob | null;
   registry: SchemaRegistry;
+  workflow: WorkflowTemplate;
+  accessVerified?: boolean;
 }): OfficeReport {
   const { customer, run, steps, office, freshAws, latestCheck, registry } = params;
   const now = new Date().toISOString();
@@ -60,12 +62,18 @@ export function buildOfficeReport(params: {
   const accessState: OfficeReport['access']['state'] = freshAws
     ? freshAws.accessState
     : customer.aws_account_id
-      ? 'given'
+      ? params.accessVerified
+        ? 'given'
+        : 'gone'
       : 'none';
 
   const machineState: OfficeReport['machine']['state'] = freshAws
-    ? freshAws.machineState
-    : office?.state ?? 'none';
+    ? freshAws.accessState === 'gone'
+      ? (office?.state ?? 'none')
+      : freshAws.machineState === 'ready' && (office?.state !== 'ready' || !office.installed)
+        ? (office?.state === 'installing' ? 'installing' : 'making')
+        : freshAws.machineState
+    : (office?.state ?? 'none');
 
   const report: OfficeReport = {
     schema_version: '1.0.0',
@@ -84,24 +92,22 @@ export function buildOfficeReport(params: {
             status: s.status,
             finished_at: s.finished_at,
           }))
-        : [
-            {
-              id: 'welcome',
-              kind: 'say',
-              status: 'pending',
-              finished_at: null,
-            },
-          ],
+        : params.workflow.steps.map((s) => ({
+            id: s.id,
+            kind: s.kind,
+            status: 'pending',
+            finished_at: null,
+          })),
     access: {
       state: accessState,
       checked_at: freshAws || customer.aws_account_id ? now : null,
     },
     machine: {
       state: machineState,
-      size: office?.size ?? null,
+      size: freshAws?.size ?? office?.size ?? null,
       region: office?.region ?? null,
       disk_gb: freshAws?.diskGb ?? office?.disk_gb ?? null,
-      made_at: office?.made_at ?? null,
+      made_at: freshAws?.madeAt ?? office?.made_at ?? null,
     },
     installed: office?.installed ?? null,
     desktop: {
@@ -110,9 +116,9 @@ export function buildOfficeReport(params: {
       last_opened_at: office?.last_opened_at ?? null,
     },
     backup: {
-      every_hours: freshAws?.backupEveryHours ?? (office?.state === 'ready' ? 24 : null),
-      kept: freshAws?.backupKept ?? (office?.state === 'ready' ? 7 : null),
-      state: freshAws?.backupState ?? (office?.state === 'ready' ? 'on' : 'none'),
+      every_hours: freshAws?.backupEveryHours ?? null,
+      kept: freshAws?.backupKept ?? null,
+      state: freshAws?.backupState ?? 'none',
     },
     last_check: latestCheck
       ? {
@@ -121,7 +127,11 @@ export function buildOfficeReport(params: {
           reports: latestCheck.reports,
         }
       : null,
-    failure: freshAws?.failure ?? office?.failure ?? null,
+    failure:
+      freshAws?.failure ??
+      office?.failure ??
+      steps.find((s) => s.status === 'failed')?.failure ??
+      (params.accessVerified === false ? 'AWS access could not be verified.' : null),
   };
 
   if (!registry.validateReport(report)) {

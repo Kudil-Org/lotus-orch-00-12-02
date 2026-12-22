@@ -1,5 +1,6 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
 import type { UiFormTemplate } from './form-validator';
+import generated from '../generated/openapi-tools.json';
 
 export interface OpenApiToolSpec {
   operationId: string;
@@ -91,45 +92,47 @@ export function sanitizeToolResultForModel(operationId: string, result: unknown)
   if (typeof result !== 'object' || result === null) {
     return result;
   }
-  if (operationId === 'get_desktop') {
-    const d = result as UiDesktopToken;
-    return {
-      desktop_ready: true,
-      desktop_address: d.desktop_address,
-      expires_at: d.expires_at,
-    };
+  const row = result as Record<string, any>;
+  const summary = (c: UiCustomerRecord) => ({
+    customer_guid: c.customer_guid,
+    status: c.status,
+    step: c.step,
+    run_status: c.run_status,
+    office_state: c.office?.state,
+  });
+  switch (operationId) {
+    case 'list_customers':
+      return { customers: row.customers.map(summary) };
+    case 'get_customer':
+    case 'create_customer':
+      return summary(result as UiCustomerRecord);
+    case 'get_desktop':
+      return { desktop_ready: true };
+    case 'get_run':
+    case 'answer_step':
+    case 'continue_run':
+      return { status: row.status, step: row.waiting_for?.step, waiting: row.waiting_for?.wants };
+    case 'get_office_report':
+      return { status: row.status, machine: row.machine?.state, backup: row.backup?.state };
+    case 'get_office_job':
+    case 'start_office_job':
+      return { status: row.status, job: row.job };
+    case 'list_templates':
+      return { templates: row.templates.map((t: any) => ({ kind: t.kind, id: t.id, version: t.version })) };
+    case 'get_template':
+    case 'register_template':
+      return { kind: row.kind, id: row.id, version: row.version };
+    default:
+      return { status: row.status ?? 'received' };
   }
-  if (operationId === 'list_customers') {
-    const list = result as { customers: UiCustomerRecord[] };
-    return {
-      customers: list.customers.map((c) => ({
-        customer_guid: c.customer_guid,
-        status: c.status,
-        workflow: c.workflow,
-        step: c.step,
-        run_status: c.run_status,
-        office: c.office,
-      })),
-    };
-  }
-  if (operationId === 'get_customer' || operationId === 'create_customer') {
-    const c = result as UiCustomerRecord;
-    return {
-      customer_guid: c.customer_guid,
-      status: c.status,
-      workflow: c.workflow,
-      step: c.step,
-      run_status: c.run_status,
-      office: c.office,
-    };
-  }
-  return result;
 }
 
 export class OrchApiClient {
+  private readonly retryKeys = new Map<string,string>();
   constructor(
     private readonly baseUrl: string,
     private readonly token: string,
+    private readonly onDesktop?: (token: UiDesktopToken) => void,
   ) {}
 
   async callOperation<T>(
@@ -137,6 +140,7 @@ export class OrchApiClient {
     path: string,
     body?: unknown,
     useIdempotency = false,
+    deadline?: AbortSignal,
   ): Promise<T> {
     const base = this.baseUrl.replace(/\/+$/, '');
     const headers: Record<string, string> = {
@@ -145,17 +149,27 @@ export class OrchApiClient {
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
+    const intent = method + ':' + path + ':' + JSON.stringify(body ?? null);
     if (useIdempotency) {
-      headers['Idempotency-Key'] = makeIdempotencyKey();
+      const key = this.retryKeys.get(intent) ?? makeIdempotencyKey();
+      this.retryKeys.set(intent,key);
+      headers['Idempotency-Key'] = key;
     }
 
     const res = await fetch(`${base}${path}`, {
       method,
+      signal: deadline ? AbortSignal.any([deadline, AbortSignal.timeout(26000)]) : AbortSignal.timeout(26000),
+      redirect: 'error',
+      credentials: 'omit',
+      cache: 'no-store',
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const text = await res.text();
-    const parsed = text ? (JSON.parse(text) as unknown) : null;
+    let parsed: unknown = null;
+    try { parsed = text ? JSON.parse(text) : null; } catch { if (res.ok) throw new Error('Invalid server response. Please retry.'); }
+    if (useIdempotency && (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429)))
+      this.retryKeys.delete(intent);
     if (!res.ok) {
       const prob = parsed as ProblemResponse | null;
       throw new Error(prob?.title ? `${prob.type}: ${prob.title}` : `HTTP ${res.status}`);
@@ -163,87 +177,41 @@ export class OrchApiClient {
     return parsed as T;
   }
 
-  async executeGeneratedTool(
-    tool: OpenApiToolSpec,
-    args: Record<string, unknown>,
-  ): Promise<unknown> {
-    let resolvedPath = tool.path;
-    for (const p of tool.pathParameters) {
-      const val = args[p.name];
-      if (typeof val !== 'string' || !val) {
-        throw new Error(`Missing required parameter "${p.name}".`);
-      }
-      resolvedPath = resolvedPath.replace(`{${p.name}}`, encodeURIComponent(val));
-    }
-    const raw = await this.callOperation<unknown>(
-      tool.method,
-      resolvedPath,
-      args.body,
-      tool.requiresIdempotencyKey,
-    );
+  async executeGeneratedTool(tool: OpenApiToolSpec, args: Record<string, unknown>, deadline?: AbortSignal): Promise<unknown> {
+    if (tool.method !== 'GET' || tool.operationId === 'get_desktop')
+      return {
+        requires_confirmation: true,
+        instruction: 'Use the visible controls. Never provide form answers or approval in chat.',
+      };
+    const raw = await this.invokeGenerated<unknown>(tool.operationId, args, undefined, deadline);
     return sanitizeToolResultForModel(tool.operationId, raw);
   }
 
-  listCustomers(): Promise<{ customers: UiCustomerRecord[] }> {
-    return this.callOperation('GET', '/office/orch/customers');
+  // Trusted page controls call the exact same generated OpenAPI operation
+  // definitions as the model. This method is not exposed to the model loop.
+  private invokeGenerated<T>(id:string, args:Record<string,unknown>={}, body?:unknown, deadline?:AbortSignal):Promise<T> {
+    const spec=(generated as OpenApiToolSpec[]).find(t=>t.operationId===id);
+    if(!spec) throw new Error('Unknown Orch operation');
+    let path=spec.path;
+    for(const p of spec.pathParameters){
+      const value=args[p.name];
+      if(typeof value!=='string'||!value||value==='.'||value==='..')throw new Error('Missing or invalid operation parameter');
+      path=path.replace('{'+p.name+'}',encodeURIComponent(value));
+    }
+    return this.callOperation<T>(spec.method,path,spec.method==='GET'?undefined:body,spec.requiresIdempotencyKey,deadline);
   }
-
-  createCustomer(payload: {
-    name: string;
-    email: string;
-    workflow: string;
-  }): Promise<UiCustomerRecord> {
-    return this.callOperation('POST', '/office/orch/customers', payload, true);
-  }
-
-  getRun(customerGuid: string): Promise<UiRunRecord> {
-    return this.callOperation('GET', `/office/orch/customers/${customerGuid}/run`);
-  }
-
-  answerStep(
-    customerGuid: string,
-    payload: { step: string; answers: Record<string, string | boolean> | null; yes: boolean | null },
-  ): Promise<UiRunRecord> {
-    return this.callOperation(
-      'POST',
-      `/office/orch/customers/${customerGuid}/run/answers`,
-      payload,
-      true,
-    );
-  }
-
-  continueRun(customerGuid: string): Promise<UiRunRecord> {
-    return this.callOperation(
-      'POST',
-      `/office/orch/customers/${customerGuid}/run/continuation`,
-      undefined,
-      true,
-    );
-  }
-
-  getDesktop(customerGuid: string): Promise<UiDesktopToken> {
-    return this.callOperation('GET', `/office/orch/customers/${customerGuid}/desktop`);
-  }
-
-  getReport(customerGuid: string): Promise<Record<string, unknown>> {
-    return this.callOperation('GET', `/office/orch/customers/${customerGuid}/report`);
-  }
-
-  startJob(customerGuid: string, job: 'check' | 'update' | 'restart'): Promise<Record<string, unknown>> {
-    return this.callOperation(
-      'POST',
-      `/office/orch/customers/${customerGuid}/jobs`,
-      { job },
-      true,
-    );
-  }
-
-  removeOffice(customerGuid: string): Promise<UiRemoval> {
-    return this.callOperation(
-      'POST',
-      `/office/orch/customers/${customerGuid}/removal`,
-      { yes: true },
-      true,
-    );
-  }
+  listCustomers():Promise<{customers:UiCustomerRecord[]}> {return this.invokeGenerated('list_customers');}
+  createCustomer(payload:{name:string;email:string;workflow:string}):Promise<UiCustomerRecord> {return this.invokeGenerated('create_customer',{},payload);}
+  getCustomer(customerGuid:string):Promise<Record<string,unknown>> {return this.invokeGenerated('get_customer',{customer_guid:customerGuid});}
+  getRun(customerGuid:string):Promise<UiRunRecord> {return this.invokeGenerated('get_run',{customer_guid:customerGuid});}
+  answerStep(customerGuid:string,payload:{step:string;answers:Record<string,string|boolean>|null;yes:boolean|null}):Promise<UiRunRecord> {return this.invokeGenerated('answer_step',{customer_guid:customerGuid},payload);}
+  continueRun(customerGuid:string):Promise<UiRunRecord> {return this.invokeGenerated('continue_run',{customer_guid:customerGuid});}
+  getDesktop(customerGuid:string):Promise<UiDesktopToken> {return this.invokeGenerated('get_desktop',{customer_guid:customerGuid});}
+  getReport(customerGuid:string):Promise<Record<string,unknown>> {return this.invokeGenerated('get_office_report',{customer_guid:customerGuid});}
+  startJob(customerGuid:string,job:'check'|'update'|'restart'):Promise<Record<string,unknown>> {return this.invokeGenerated('start_office_job',{customer_guid:customerGuid},{job});}
+  getJob(customerGuid:string,id:string):Promise<Record<string,unknown>> {return this.invokeGenerated('get_office_job',{customer_guid:customerGuid,job_guid:id});}
+  removeOffice(customerGuid:string):Promise<UiRemoval> {return this.invokeGenerated('remove_office',{customer_guid:customerGuid},{yes:true});}
+  listTemplates():Promise<{templates:Record<string,unknown>[]}> {return this.invokeGenerated('list_templates');}
+  getTemplate(id:string):Promise<Record<string,unknown>> {return this.invokeGenerated('get_template',{template_guid:id});}
+  registerTemplate(kind:'workflow'|'form'|'script',template:unknown):Promise<Record<string,unknown>> {return this.invokeGenerated('register_template',{},{kind,template});}
 }

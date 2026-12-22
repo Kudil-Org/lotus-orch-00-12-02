@@ -1,31 +1,143 @@
 {
-  "summary": "Orch generic workflow interpreter (SOW 00/12/02)",
-  "description": "Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. Walks any registered Workflow Template step by step, suspends for customer input, polls AWS at most once per minute, and signs step-result callbacks with HMAC-SHA256.",
+  "summary": "Orch � one durable workflow interpreter",
+  "description": "Copyright 2026 Lotus AI Works LLC. Proprietary and confidential. One pinned-template interpreter. Windmill suspends on input, selects transitions from work receipts, and commits signed decisions.",
   "schema": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "required": ["customer_guid", "workflow", "start_step_index", "orch_callback_url"],
+    "required": [
+      "customer_guid",
+      "workflow",
+      "start_step_index",
+      "orch_callback_url",
+      "wake",
+      "purpose",
+      "wait",
+      "delay"
+    ],
     "properties": {
-      "customer_guid": { "type": "string", "format": "uuid" },
-      "workflow": { "type": "object" },
-      "start_step_index": { "type": "integer", "minimum": 0 },
-      "orch_callback_url": { "type": "string", "format": "uri" }
+      "customer_guid": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "workflow": {
+        "type": "object"
+      },
+      "start_step_index": {
+        "type": "integer"
+      },
+      "orch_callback_url": {
+        "type": "string"
+      },
+      "wake": {
+        "type": "string"
+      },
+      "purpose": {
+        "type": "string",
+        "enum": [
+          "step",
+          "job",
+          "removal"
+        ]
+      },
+      "wait": {
+        "type": "boolean"
+      },
+      "delay": {
+        "type": "integer"
+      }
     }
   },
   "value": {
     "modules": [
       {
-        "id": "walk_workflow",
+        "id": "defer",
         "value": {
           "type": "rawscript",
           "language": "bun",
-          "content": "// Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.\nimport { createHmac } from 'node:crypto';\nimport * as wmill from 'windmill-client';\n\ninterface StepDef {\n  id: string;\n  kind: 'say' | 'form' | 'access-check' | 'provision' | 'script' | 'desktop';\n  needs_yes: boolean;\n  if_it_fails: 'stop' | 'retry' | 'ask-again';\n  retries: number;\n}\n\ninterface WorkflowDef {\n  id: string;\n  steps: StepDef[];\n}\n\nasync function signAndPost(url: string, hmacSecret: string, payload: Record<string, unknown>): Promise<void> {\n  const body = JSON.stringify(payload);\n  const sig = createHmac('sha256', hmacSecret).update(body, 'utf8').digest('hex');\n  const res = await fetch(url, {\n    method: 'POST',\n    headers: {\n      'content-type': 'application/json',\n      'x-orch-signature': sig,\n    },\n    body,\n  });\n  if (!res.ok) {\n    const text = await res.text().catch(() => '');\n    throw new Error(`record_step failed (${res.status}): ${text}`);\n  }\n}\n\nexport async function main(\n  customer_guid: string,\n  workflow: WorkflowDef,\n  start_step_index: number,\n  orch_callback_url: string,\n) {\n  const hmacSecret = await wmill.getVariable('f/orch/hmac_secret');\n  let idx = start_step_index;\n\n  while (idx < workflow.steps.length) {\n    const step = workflow.steps[idx];\n    if (!step) break;\n\n    await signAndPost(orch_callback_url, hmacSecret, {\n      customer_guid,\n      step: step.id,\n      status: 'working',\n      reports: {},\n      failure: null,\n    });\n\n    if (step.kind === 'form' || step.needs_yes) {\n      await signAndPost(orch_callback_url, hmacSecret, {\n        customer_guid,\n        step: step.id,\n        status: 'waiting',\n        reports: {},\n        failure: null,\n      });\n      // Suspend cleanly with zero polling while customer is away (SOW R-26.01)\n      const resumeUrls = await wmill.getResumeUrls();\n      return {\n        suspended: true,\n        step: step.id,\n        resume_url: resumeUrls.resume,\n      };\n    }\n\n    if (step.kind === 'provision' || step.kind === 'access-check' || step.kind === 'script') {\n      // Poll AWS-backed step status at most once per minute (60s) when asynchronous\n      await new Promise((r) => setTimeout(r, 60000));\n    }\n\n    await signAndPost(orch_callback_url, hmacSecret, {\n      customer_guid,\n      step: step.id,\n      status: 'done',\n      reports: {},\n      failure: null,\n    });\n    idx += 1;\n  }\n\n  return { finished: true, steps: workflow.steps.length };\n}\n",
-          "input_transforms": {
-            "customer_guid": { "type": "javascript", "expr": "flow_input.customer_guid" },
-            "workflow": { "type": "javascript", "expr": "flow_input.workflow" },
-            "start_step_index": { "type": "javascript", "expr": "flow_input.start_step_index" },
-            "orch_callback_url": { "type": "javascript", "expr": "flow_input.orch_callback_url" }
-          }
+          "input_transforms": {},
+          "content": "// Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.\nexport async function main(){return true;}"
+        },
+        "sleep": {
+          "type": "javascript",
+          "expr": "flow_input.delay"
+        }
+      },
+      {
+        "id": "dispatch",
+        "value": {
+          "type": "branchone",
+          "branches": [
+            {
+              "expr": "flow_input.wait === true",
+              "modules": [
+                {
+                  "id": "await_customer",
+                  "suspend": {
+                    "required_events": 1,
+                    "timeout": 31536000
+                  },
+                  "retry": {
+                    "constant": {
+                      "attempts": 4,
+                      "seconds": 60
+                    }
+                  },
+                  "value": {
+                    "type": "rawscript",
+                    "language": "bun",
+                    "input_transforms": {
+                      "input": {
+                        "type": "javascript",
+                        "expr": "flow_input"
+                      }
+                    },
+                    "content": "// Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.\n\nimport * as wmill from 'windmill-client@1.908.1';\nimport {createHmac} from 'node:crypto';\n\nexport async function main(input:any){\n  const {customer_guid, purpose, start_step_index, workflow, orch_callback_url} = input;\n  const target=new URL(orch_callback_url);\n  if(target.protocol!=='https:' || target.pathname!=='/office/orch/step-results' ||\n     target.origin!==await wmill.getVariable('f/orch/endpoint'))throw Error('Unexpected callback origin');\n  const secret=await wmill.getVariable('f/orch/hmac_secret');\n  const after=createHmac('sha256',secret).update('resume:'+input.wake).digest('hex');\n  const reports:Record<string,string>={purpose,wake:input.wake};\n  const {resume}=await wmill.getResumeUrls();\n  if(!resume || resume.length>1440)throw Error('No usable suspension reference');\n  reports.after=after;\n  for(let i=0;i*180<resume.length;i++)reports['resume'+i]=resume.slice(i*180,(i+1)*180);\n  const step=workflow.steps[start_step_index].id;\n  const body=JSON.stringify({customer_guid,step,status:'waiting',reports,failure:null});\n  const signature=createHmac('sha256',secret).update(body,'utf8').digest('hex');\n  const response=await fetch(target,{method:'POST',redirect:'error',headers:{\n    'content-type':'application/json','x-orch-signature':signature},body,signal:AbortSignal.timeout(24000)});\n  if(!response.ok || !(await response.json()).received)throw Error('Orch transition rejected '+response.status);\n  return {step, status:'waiting'};\n}"
+                  }
+                },
+                {
+                  "id": "resume",
+                  "retry": {
+                    "constant": {
+                      "attempts": 4,
+                      "seconds": 60
+                    }
+                  },
+                  "value": {
+                    "type": "rawscript",
+                    "language": "bun",
+                    "input_transforms": {
+                      "input": {
+                        "type": "javascript",
+                        "expr": "flow_input"
+                      }
+                    },
+                    "content": "// Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.\n\nimport * as wmill from 'windmill-client@1.908.1';\nimport {createHmac} from 'node:crypto';\n\nexport async function main(input:any){\n  const {customer_guid, purpose, start_step_index, workflow, orch_callback_url} = input;\n  const target=new URL(orch_callback_url);\n  if(target.protocol!=='https:' || target.pathname!=='/office/orch/step-results' ||\n     target.origin!==await wmill.getVariable('f/orch/endpoint'))throw Error('Unexpected callback origin');\n  const secret=await wmill.getVariable('f/orch/hmac_secret');\n  const after=createHmac('sha256',secret).update('resume:'+input.wake).digest('hex');\n  const reports:Record<string,string>={purpose,...(purpose==='step'?{coordinator:'v2'}:{}),wake:after};\n  \n  const step=workflow.steps[start_step_index].id;\n  const body=JSON.stringify({customer_guid,step,status:'done',reports,failure:null});\n  const signature=createHmac('sha256',secret).update(body,'utf8').digest('hex');\n  const response=await fetch(target,{method:'POST',redirect:'error',headers:{\n    'content-type':'application/json','x-orch-signature':signature},body,signal:AbortSignal.timeout(24000)});\n  if(!response.ok || !(await response.json()).received)throw Error('Orch transition rejected '+response.status);\n  if(purpose==='step'){\n    const receipt=response.headers.get('x-orch-work-outcome');\n    // A retry after a committed decision receives an explicit stale acknowledgement.\n    if(receipt==='stale')return {step,status:'acknowledged'};\n    if(!receipt)throw Error('Missing work receipt');\n    const [outcome, count]=receipt.split(':');\n    const failures=Number(count);\n    const def=workflow.steps[start_step_index];\n    const hasPriorForm=workflow.steps.slice(0,start_step_index).some((s:any)=>s.kind==='form');\n    if(!['done','pending','approved','failed'].includes(outcome) || !Number.isSafeInteger(failures) || failures<0)throw Error('Invalid work receipt');\n    const transition=outcome==='done'?'next':outcome==='pending'?'poll':outcome==='approved'?'execute':\n      def.if_it_fails==='retry' && failures<=def.retries?'retry':\n      def.if_it_fails==='ask-again' && hasPriorForm?'ask-again':'stop';\n    const decision=JSON.stringify({customer_guid,step,status:outcome==='failed'?'failed':outcome==='done'?'done':'working',\n      reports:{...reports,transition},failure:null});\n    const signed=createHmac('sha256',secret).update(decision,'utf8').digest('hex');\n    const committed=await fetch(target,{method:'POST',redirect:'error',headers:{\n      'content-type':'application/json','x-orch-signature':signed},body:decision,signal:AbortSignal.timeout(24000)});\n    if(!committed.ok || !(await committed.json()).received)throw Error('Orch decision rejected '+committed.status);\n    return {step,status:outcome,transition};\n  }\n  return {step, status:'done'};\n}"
+                  }
+                }
+              ]
+            }
+          ],
+          "default": [
+            {
+              "id": "advance",
+              "retry": {
+                "constant": {
+                  "attempts": 4,
+                  "seconds": 60
+                }
+              },
+              "value": {
+                "type": "rawscript",
+                "language": "bun",
+                "input_transforms": {
+                  "input": {
+                    "type": "javascript",
+                    "expr": "flow_input"
+                  }
+                },
+                "content": "// Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.\n\nimport * as wmill from 'windmill-client@1.908.1';\nimport {createHmac} from 'node:crypto';\n\nexport async function main(input:any){\n  const {customer_guid, purpose, start_step_index, workflow, orch_callback_url} = input;\n  const target=new URL(orch_callback_url);\n  if(target.protocol!=='https:' || target.pathname!=='/office/orch/step-results' ||\n     target.origin!==await wmill.getVariable('f/orch/endpoint'))throw Error('Unexpected callback origin');\n  const secret=await wmill.getVariable('f/orch/hmac_secret');\n  const after=createHmac('sha256',secret).update('resume:'+input.wake).digest('hex');\n  const reports:Record<string,string>={purpose,...(purpose==='step'?{coordinator:'v2'}:{}),wake:input.wake};\n  \n  const step=workflow.steps[start_step_index].id;\n  const body=JSON.stringify({customer_guid,step,status:'working',reports,failure:null});\n  const signature=createHmac('sha256',secret).update(body,'utf8').digest('hex');\n  const response=await fetch(target,{method:'POST',redirect:'error',headers:{\n    'content-type':'application/json','x-orch-signature':signature},body,signal:AbortSignal.timeout(24000)});\n  if(!response.ok || !(await response.json()).received)throw Error('Orch transition rejected '+response.status);\n  if(purpose==='step'){\n    const receipt=response.headers.get('x-orch-work-outcome');\n    // A retry after a committed decision receives an explicit stale acknowledgement.\n    if(receipt==='stale')return {step,status:'acknowledged'};\n    if(!receipt)throw Error('Missing work receipt');\n    const [outcome, count]=receipt.split(':');\n    const failures=Number(count);\n    const def=workflow.steps[start_step_index];\n    const hasPriorForm=workflow.steps.slice(0,start_step_index).some((s:any)=>s.kind==='form');\n    if(!['done','pending','approved','failed'].includes(outcome) || !Number.isSafeInteger(failures) || failures<0)throw Error('Invalid work receipt');\n    const transition=outcome==='done'?'next':outcome==='pending'?'poll':outcome==='approved'?'execute':\n      def.if_it_fails==='retry' && failures<=def.retries?'retry':\n      def.if_it_fails==='ask-again' && hasPriorForm?'ask-again':'stop';\n    const decision=JSON.stringify({customer_guid,step,status:outcome==='failed'?'failed':outcome==='done'?'done':'working',\n      reports:{...reports,transition},failure:null});\n    const signed=createHmac('sha256',secret).update(decision,'utf8').digest('hex');\n    const committed=await fetch(target,{method:'POST',redirect:'error',headers:{\n      'content-type':'application/json','x-orch-signature':signed},body:decision,signal:AbortSignal.timeout(24000)});\n    if(!committed.ok || !(await committed.json()).received)throw Error('Orch decision rejected '+committed.status);\n    return {step,status:outcome,transition};\n  }\n  return {step, status:'working'};\n}"
+              }
+            }
+          ]
         }
       }
     ]

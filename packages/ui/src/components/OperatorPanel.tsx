@@ -42,14 +42,25 @@ export function OperatorPanel({ customers, client, onRefresh }: OperatorPanelPro
     }
   }
 
-  async function runAction(
-    customerGuid: string,
-    fn: () => Promise<unknown>,
-  ): Promise<void> {
+  async function runAction(customerGuid: string, fn: () => Promise<unknown>): Promise<void> {
     setBusyGuid(customerGuid);
     setErr(null);
     try {
-      const res = await fn();
+      let res = await fn();
+      for (
+        let i = 0;
+        i < 200 &&
+        res &&
+        typeof res === 'object' &&
+        'job_guid' in res &&
+        'status' in res &&
+        res.status === 'working';
+        i++
+      ) {
+        setSelectedOutput('Office job in progress. The result will appear here.');
+        await new Promise((resolve) => setTimeout(resolve, 10000));
+        res = await client.getJob(customerGuid, String(res.job_guid));
+      }
       setSelectedOutput(JSON.stringify(res, null, 2));
       await onRefresh();
     } catch (e) {
@@ -62,7 +73,7 @@ export function OperatorPanel({ customers, client, onRefresh }: OperatorPanelPro
   return (
     <div className="orch-card" data-testid="operator-panel">
       <div className="orch-header-row">
-        <h2 className="orch-card-title">Operator customer overview</h2>
+        <h2 className="orch-card-title">Customers</h2>
         <button
           type="button"
           className="orch-btn orch-btn-secondary"
@@ -73,7 +84,7 @@ export function OperatorPanel({ customers, client, onRefresh }: OperatorPanelPro
         </button>
       </div>
 
-      <form className="orch-composer" onSubmit={handleInvite} data-testid="operator-invite-form">
+      <form className="invite" onSubmit={handleInvite} data-testid="operator-invite-form">
         <input
           className="orch-input"
           type="text"
@@ -104,82 +115,94 @@ export function OperatorPanel({ customers, client, onRefresh }: OperatorPanelPro
           disabled={inviting}
           data-testid="invite-submit-btn"
         >
-          {inviting ? 'Inviting…' : 'Invite'}
+          {inviting ? 'Inviting.' : 'Invite'}
         </button>
       </form>
 
+      {busyGuid && (
+        <div className="activity" role="status">
+          <span className="dots">
+            <i />
+            <i />
+            <i />
+          </span>
+          Checking the office
+        </div>
+      )}
       {err && (
         <div className="orch-error" role="alert">
           {err}
         </div>
       )}
-      <table className="orch-table" data-testid="operator-customers-table">
-        <thead>
-          <tr>
-            <th>Customer</th>
-            <th>Status</th>
-            <th>Step</th>
-            <th>Office</th>
-            <th>Care & Report</th>
-          </tr>
-        </thead>
-        <tbody>
-          {customers.map((c) => (
-            <tr key={c.customer_guid}>
-              <td>
-                <div>{c.name}</div>
-                <div className="orch-help">{c.email}</div>
-              </td>
-              <td>{c.status}</td>
-              <td>{c.step ?? '—'}</td>
-              <td>
-                {c.office.state}
-                {c.office.size ? ` (${c.office.size}, ${c.office.region})` : ''}
-              </td>
-              <td className="orch-action-cell">
-                <button
-                  type="button"
-                  className="orch-btn orch-btn-small"
-                  disabled={busyGuid === c.customer_guid}
-                  onClick={() => void runAction(c.customer_guid, () => client.getReport(c.customer_guid))}
-                >
-                  Report
-                </button>
-                <button
-                  type="button"
-                  className="orch-btn orch-btn-small"
-                  disabled={busyGuid === c.customer_guid || c.office.state !== 'ready'}
-                  onClick={() =>
-                    void runAction(c.customer_guid, () => client.startJob(c.customer_guid, 'check'))
-                  }
-                >
-                  Check
-                </button>
-                <button
-                  type="button"
-                  className="orch-btn orch-btn-small"
-                  disabled={busyGuid === c.customer_guid || c.office.state !== 'ready'}
-                  onClick={() =>
-                    void runAction(c.customer_guid, () => client.startJob(c.customer_guid, 'update'))
-                  }
-                >
-                  Update
-                </button>
-                <button
-                  type="button"
-                  className="orch-btn orch-btn-small"
-                  disabled={busyGuid === c.customer_guid || c.office.state !== 'ready'}
-                  onClick={() =>
-                    void runAction(c.customer_guid, () => client.startJob(c.customer_guid, 'restart'))
-                  }
-                >
-                  Restart
-                </button>
-              </td>
+      <div className="table-wrap">
+        <table className="orch-table" data-testid="operator-customers-table">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th>Status</th>
+              <th>Step</th>
+              <th>Office</th>
+              <th>Care & Report</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {customers.map((c) => (
+              <tr key={c.customer_guid}>
+                <td>
+                  <div>{c.name}</div>
+                  <div className="orch-help">{c.email}</div>
+                </td>
+                <td>{c.status}</td>
+                <td>{c.step ?? '-'}</td>
+                <td>
+                  {c.office.state}
+                  {c.office.size ? ` (${c.office.size}, ${c.office.region})` : ''}
+                </td>
+                <td className="orch-action-cell">
+                  <button
+                    type="button"
+                    className="orch-btn orch-btn-small"
+                    disabled={busyGuid === c.customer_guid}
+                    onClick={() => void runAction(c.customer_guid, () => client.getReport(c.customer_guid))}
+                  >
+                    Report
+                  </button>
+                  <button
+                    type="button"
+                    className="orch-btn orch-btn-small"
+                    disabled={busyGuid === c.customer_guid || c.office.state !== 'ready'}
+                    onClick={() =>
+                      void runAction(c.customer_guid, () => client.startJob(c.customer_guid, 'check'))
+                    }
+                  >
+                    Check
+                  </button>
+                  <button
+                    type="button"
+                    className="orch-btn orch-btn-small"
+                    disabled={busyGuid === c.customer_guid || c.office.state !== 'ready'}
+                    onClick={() =>
+                      void runAction(c.customer_guid, () => client.startJob(c.customer_guid, 'update'))
+                    }
+                  >
+                    Update
+                  </button>
+                  <button
+                    type="button"
+                    className="orch-btn orch-btn-small"
+                    disabled={busyGuid === c.customer_guid || c.office.state !== 'ready'}
+                    onClick={() =>
+                      void runAction(c.customer_guid, () => client.startJob(c.customer_guid, 'restart'))
+                    }
+                  >
+                    Restart
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {selectedOutput && (
         <pre className="orch-json-box" data-testid="operator-output">
           {selectedOutput}

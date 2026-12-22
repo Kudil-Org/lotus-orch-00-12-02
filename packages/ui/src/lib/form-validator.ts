@@ -34,6 +34,7 @@ export function validateUiField(
   value: string | boolean | undefined,
 ): string | null {
   if (field.kind === 'yes') {
+    if (!field.required && value === undefined) return null;
     if (typeof value !== 'boolean') {
       return `${field.label} must be checked or unchecked.`;
     }

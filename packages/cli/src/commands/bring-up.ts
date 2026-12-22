@@ -1,10 +1,17 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CloudFrontClient, CreateInvalidationCommand } from '@aws-sdk/client-cloudfront';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { GetCommandInvocationCommand, SendCommandCommand, SSMClient } from '@aws-sdk/client-ssm';
+import {
+  DescribeInstanceInformationCommand,
+  GetCommandInvocationCommand,
+  SendCommandCommand,
+  SSMClient,
+} from '@aws-sdk/client-ssm';
 import * as yaml from 'js-yaml';
+import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { TemplateKind } from '@lotus-orch/shared';
 import { OrchCliError, OrchHttpClient } from '../http-client.js';
 import { runCommand } from './exec.js';
@@ -78,17 +85,67 @@ export function extractExpectedImagesFromCompose(composeYamlPath: string): strin
 }
 
 export async function runBringUp(repoRoot: string): Promise<void> {
+  if (existsSync(resolve(repoRoot,'infra/.build/teardown-receipt.json')))
+    throw new OrchCliError('An incomplete guarded teardown exists. Finish the authorized bring-down before bring-up.');
+
+  // Fail before provisioning if required local tooling is missing.
+  runCommand('aws',['--version'],repoRoot);
   const awsAccountId = requireEnv('ORCH_AWS_ACCOUNT_ID');
   const awsRegion = process.env.ORCH_AWS_REGION?.trim() || 'ap-south-1';
   const cognitoPoolId = requireEnv('ORCH_COGNITO_USER_POOL_ID');
   const cognitoClientId = requireEnv('ORCH_COGNITO_APP_CLIENT_ID');
   const litellmEndpoint = requireEnv('ORCH_LITELLM_ENDPOINT');
   const route53Domain = requireEnv('ORCH_ROUTE53_DOMAIN');
-  const route53ZoneId = requireEnv('ORCH_ROUTE53_ZONE_ID');
+  const route53ZoneId = process.env.ORCH_ROUTE53_ZONE_ID?.trim() ?? '';
   const operatorToken = requireEnv('ORCH_OPERATOR_TOKEN');
 
+  const modelUrl = new URL(litellmEndpoint);
+  if (
+    modelUrl.protocol !== 'https:' ||
+    modelUrl.username ||
+    modelUrl.password ||
+    modelUrl.search ||
+    modelUrl.hash
+  )
+    throw new OrchCliError('Use a credential-free HTTPS LiteLLM URL.');
+  if (!/^[a-z]{2}(-[a-z]+)+-[0-9]$/.test(awsRegion)) throw new OrchCliError('Invalid provider Region.');
+  if (!/^\d{12}$/.test(awsAccountId) || !cognitoPoolId.startsWith(awsRegion + '_'))
+    throw new OrchCliError('Invalid provider account or Cognito pool Region.');
+  // Validate the operator and account before provisioning billable resources.
+  const issuer = `https://cognito-idp.${awsRegion}.amazonaws.com/${cognitoPoolId}`;
+  try {
+    const { payload } = await jwtVerify(
+      operatorToken,
+      createRemoteJWKSet(new URL(issuer + '/.well-known/jwks.json')),
+      {
+        issuer,
+        audience: cognitoClientId,
+      },
+    );
+    if (
+      payload.token_use !== 'id' ||
+      !payload.sub ||
+      !Array.isArray(payload['cognito:groups']) ||
+      !payload['cognito:groups'].includes('orch-operators')
+    )
+      throw new Error('Operator role required');
+  } catch {
+    throw new OrchCliError('Supply a current Cognito ID token for an orch-operators member before bring-up.');
+  }
+  const identity = await new STSClient({ region: awsRegion }).send(new GetCallerIdentityCommand({}));
+  if (identity.Account !== awsAccountId) throw new OrchCliError('AWS caller is not in the provider account.');
+  runCommand('node', ['scripts/verify-p01.mjs'], repoRoot, true);
+
   const sowDir = resolve(repoRoot, 'sow');
-  const expectedImages = extractExpectedImagesFromCompose(resolve(sowDir, 'orch.compose.yaml'));
+  const composePath = resolve(sowDir, 'orch.compose.yaml');
+  extractExpectedImagesFromCompose(composePath);
+  const compose = yaml.load(readFileSync(composePath, 'utf8')) as ComposeDoc;
+  const checks = Object.entries(compose.services).map(([service, definition]) => {
+    const image = resolveServiceImage(definition)!;
+    if (!/^[a-zA-Z0-9._/:-]+$/.test(image) || !/^[a-z_]+$/.test(service))
+      throw new OrchCliError('Invalid container definition.');
+    return 'verify ' + service + ' ' + image + ' ' + (service === 'windmill_worker' ? 2 : 1);
+  });
 
   // 1. Build service Lambda bundle & UI dist
   runCommand('npm', ['run', 'build', '--workspace=@lotus-orch/shared'], repoRoot);
@@ -96,6 +153,19 @@ export async function runBringUp(repoRoot: string): Promise<void> {
   runCommand('npm', ['run', 'bundle:lambda', '--workspace=@lotus-orch/service'], repoRoot);
   runCommand('npm', ['run', 'build', '--workspace=@lotus-orch/ui'], repoRoot);
 
+  // Existing public template contract requires bucket policy to be usable. Never turn off account-wide protection.
+  try {
+    const policy = JSON.parse(runCommand('aws',['s3control','get-public-access-block','--account-id',awsAccountId,
+      '--region',awsRegion,'--output','json'],repoRoot)) as {PublicAccessBlockConfiguration?: {BlockPublicPolicy?:boolean;RestrictPublicBuckets?:boolean}};
+    const settings=policy.PublicAccessBlockConfiguration;
+    if (settings?.BlockPublicPolicy || settings?.RestrictPublicBuckets)
+      throw new OrchCliError('Account S3 public-access protection blocks the supplied public template contract. Obtain an approved private-template approach before bring-up.');
+  } catch (err) {
+    if (err instanceof OrchCliError) throw err;
+    const stderr = String((err as {stderr?:unknown})?.stderr ?? '');
+    if (!stderr.includes('NoSuchPublicAccessBlockConfiguration'))
+      throw new OrchCliError('Could not verify account-level S3 public-access settings. Bring-up stopped before applying infrastructure.');
+  }
   // 2. Apply OpenTofu infrastructure
   const infraDir = resolve(repoRoot, 'infra');
   runCommand('tofu', ['init', '-input=false'], infraDir, true);
@@ -110,6 +180,7 @@ export async function runBringUp(repoRoot: string): Promise<void> {
       `-var=cognito_user_pool_id=${cognitoPoolId}`,
       `-var=cognito_app_client_id=${cognitoClientId}`,
       `-var=litellm_endpoint=${litellmEndpoint}`,
+      `-var=litellm_model=${process.env.ORCH_LITELLM_MODEL || "gpt-4o-mini"}`,
       `-var=route53_domain=${route53Domain}`,
       `-var=route53_zone_id=${route53ZoneId}`,
     ],
@@ -126,12 +197,16 @@ export async function runBringUp(repoRoot: string): Promise<void> {
   const cfDistId = outputs.cloudfront_distribution_id?.value;
   const backendInstanceId = outputs.backend_instance_id?.value;
   const backendPrivateIp = outputs.backend_private_ip?.value;
+  const dataVolumeId=outputs.backend_data_volume_id?.value;
   const secretArn = outputs.secret_arn?.value;
+  const windmillTokenArn = outputs.windmill_token_arn?.value;
 
-  if (!endpoint || !uiBucket || !cfDistId || !backendInstanceId || !backendPrivateIp || !secretArn) {
+  if (!endpoint || !uiBucket || !cfDistId || !backendInstanceId || !backendPrivateIp || !dataVolumeId || !/^vol-[0-9a-f]+$/.test(dataVolumeId) || !secretArn || !windmillTokenArn) {
     throw new OrchCliError('OpenTofu did not produce required outputs.');
   }
 
+  if (!windmillTokenArn.startsWith(`arn:aws:secretsmanager:${awsRegion}:${awsAccountId}:secret:`) || !/^arn:[a-zA-Z0-9:/_+=.@-]+$/.test(windmillTokenArn))
+    throw new OrchCliError('Could not verify Windmill token secret identity.');
   // 3. Upload UI bundle with runtime config (no secrets)
   const uiDistDir = resolve(repoRoot, 'packages/ui/dist');
   const s3 = new S3Client({ region: awsRegion });
@@ -152,9 +227,13 @@ export async function runBringUp(repoRoot: string): Promise<void> {
       Body: JSON.stringify({
         endpointUrl: endpoint,
         cognitoUserPoolId: cognitoPoolId,
-        cognitoAppClientId: cognitoClientId,
+        cognitoAppClientId: outputs.portal_client_id!.value,
+        cognitoDomain: outputs.portal_domain!.value,
+        operatorGroup: outputs.operator_group!.value,
+        litellmModel: process.env.ORCH_LITELLM_MODEL || 'gpt-4o-mini',
         cognitoRegion: awsRegion,
         litellmEndpoint,
+        litellmAuthMode: "cognito",
       }),
       ContentType: 'application/json',
     }),
@@ -171,63 +250,64 @@ export async function runBringUp(repoRoot: string): Promise<void> {
   );
 
   // 4. Bring up private backend containers via SSM and verify exact image tags + digests
-  const composeB64 = Buffer.from(readFileSync(resolve(sowDir, 'orch.compose.yaml'), 'utf8')).toString('base64');
-  const clickhouseSqlB64 = Buffer.from(readFileSync(resolve(sowDir, 'events.clickhouse.sql'), 'utf8')).toString('base64');
+  const composeB64 = Buffer.from(readFileSync(resolve(sowDir, 'orch.compose.yaml'), 'utf8')).toString(
+    'base64',
+  );
+  const clickhouseSqlB64 = Buffer.from(
+    readFileSync(resolve(sowDir, 'events.clickhouse.sql'), 'utf8'),
+  ).toString('base64');
   const pgSchemaB64 = Buffer.from(
     readFileSync(resolve(repoRoot, 'packages/service/src/db/schema.sql'), 'utf8'),
   ).toString('base64');
   const flowJson = JSON.parse(
     readFileSync(resolve(repoRoot, 'windmill/orch_workflow_runner.flow.json'), 'utf8'),
   ) as Record<string, unknown>;
-  const flowCreateB64 = Buffer.from(
-    JSON.stringify({ path: 'f/orch/workflow_runner', ...flowJson }),
-  ).toString('base64');
+  const flowCreateB64 = Buffer.from(JSON.stringify({ path: 'f/orch/workflow_runner', ...flowJson })).toString(
+    'base64',
+  );
 
   const script = [
     '#!/bin/bash',
     'set -euo pipefail',
-    'cloud-init status --wait >/dev/null 2>&1 || true',
+    'cloud-init status --wait >/dev/null || echo Cloud-init-repair-required',
+    `export ORCH_DATA_VOLUME_ID=${dataVolumeId}`,
+    // Run in a subshell so the healthy-host early exit does not skip service bootstrap.
+    '(',
+    readFileSync(resolve(repoRoot,'scripts/prepare-backend.sh'),'utf8').replace(/\r/g,''),
+    ')',
     `SECRET_JSON=$(aws secretsmanager get-secret-value --region ${awsRegion} --secret-id ${secretArn} --query SecretString --output text)`,
-    'export WINDMILL_DB_PASSWORD=$(echo "$SECRET_JSON" | jq -r .windmill_db_password)',
-    'export CLICKHOUSE_PASSWORD=$(echo "$SECRET_JSON" | jq -r .clickhouse_password)',
-    'export WINDMILL_HMAC_SECRET=$(echo "$SECRET_JSON" | jq -r .windmill_hmac_secret)',
-    'export EXISTING_WM_TOKEN=$(echo "$SECRET_JSON" | jq -r ".windmill_api_token // empty")',
+    `export REGION=${awsRegion} SECRET_ID=${secretArn} TOKEN_SECRET_ID=${windmillTokenArn} PORTAL=${endpoint}`,
     `export BIND_ADDRESS=${backendPrivateIp}`,
     `export WINDMILL_BASE_URL=http://${backendPrivateIp}:8000`,
     `echo '${composeB64}' | base64 -d > /opt/orch/orch.compose.yaml`,
     `echo '${clickhouseSqlB64}' | base64 -d > /opt/orch/events.clickhouse.sql`,
     `echo '${pgSchemaB64}' | base64 -d > /opt/orch/schema.sql`,
     `echo '${flowCreateB64}' | base64 -d > /opt/orch/flow-create.json`,
-    'docker compose -f /opt/orch/orch.compose.yaml pull',
-    'docker compose -f /opt/orch/orch.compose.yaml up -d',
-    'for i in $(seq 1 30); do',
-    `  curl -fsS http://${backendPrivateIp}:8000/api/version >/dev/null && curl -fsS http://${backendPrivateIp}:8123/ping >/dev/null && break`,
-    '  sleep 5',
-    'done',
-    `PGPASSWORD="$WINDMILL_DB_PASSWORD" psql -h ${backendPrivateIp} -U postgres -tc "SELECT 1 FROM pg_database WHERE datname = 'orch'" | grep -q 1 || PGPASSWORD="$WINDMILL_DB_PASSWORD" psql -h ${backendPrivateIp} -U postgres -c "CREATE DATABASE orch"`,
-    `PGPASSWORD="$WINDMILL_DB_PASSWORD" psql -h ${backendPrivateIp} -U postgres -d orch -f /opt/orch/schema.sql`,
-    `curl -fsS -u "orch:$CLICKHOUSE_PASSWORD" "http://${backendPrivateIp}:8123/?database=orch" --data-binary @/opt/orch/events.clickhouse.sql`,
-    `WM_TOKEN=$(curl -fsS -X POST "http://${backendPrivateIp}:8000/api/auth/login" -H "Content-Type: application/json" -d '{"email":"admin@windmill.dev","password":"changeme"}' | tr -d '"')`,
-    `curl -sS -o /dev/null -X POST "http://${backendPrivateIp}:8000/api/workspaces/create" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" -d '{"id":"orch","name":"orch","username":"admin"}' || true`,
-    `VAR_BODY=$(jq -nc --arg val "$WINDMILL_HMAC_SECRET" '{path:"f/orch/hmac_secret",value:$val,is_secret:true,description:"Orch HMAC secret"}')`,
-    `curl -fsS -X POST "http://${backendPrivateIp}:8000/api/w/orch/variables/create" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" -d "$VAR_BODY" >/dev/null 2>&1 || curl -fsS -X POST "http://${backendPrivateIp}:8000/api/w/orch/variables/update/f/orch/hmac_secret" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" -d "$(jq -nc --arg val "$WINDMILL_HMAC_SECRET" '{value:$val}')" >/dev/null`,
-    `curl -fsS -X POST "http://${backendPrivateIp}:8000/api/w/orch/flows/create" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" --data-binary @/opt/orch/flow-create.json >/dev/null 2>&1 || curl -fsS -X POST "http://${backendPrivateIp}:8000/api/w/orch/flows/update/f/orch/workflow_runner" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" --data-binary @/opt/orch/flow-create.json >/dev/null`,
-    'if [ -z "$EXISTING_WM_TOKEN" ]; then',
-    `  EXISTING_WM_TOKEN=$(curl -fsS -X POST "http://${backendPrivateIp}:8000/api/users/tokens/create" -H "Authorization: Bearer $WM_TOKEN" -H "Content-Type: application/json" -d '{"label":"orch-lambda"}' | tr -d '"')`,
-    `  UPDATED_SECRET=$(echo "$SECRET_JSON" | jq -c --arg tok "$EXISTING_WM_TOKEN" '. + {windmill_api_token:$tok}')`,
-    `  aws secretsmanager put-secret-value --region ${awsRegion} --secret-id ${secretArn} --secret-string "$UPDATED_SECRET" >/dev/null`,
-    'fi',
-    'docker compose -f /opt/orch/orch.compose.yaml ps --format "{{.Name}} {{.Image}}"',
-    ...expectedImages.map((img) => `docker image inspect --format "${img} {{index .RepoDigests 0}}" ${img}`),
+    readFileSync(resolve(repoRoot, 'scripts/bootstrap.sh'), 'utf8').replace(/\r/g, ''),
+    ...checks,
   ].join('\n');
 
   const ssm = new SSMClient({ region: awsRegion });
+  let online = false;
+  for (let i = 0; i < 60; i++) {
+    const result = await ssm.send(
+      new DescribeInstanceInformationCommand({
+        Filters: [{ Key: 'InstanceIds', Values: [backendInstanceId] }],
+      }),
+    );
+    if (result.InstanceInformationList?.[0]?.PingStatus === 'Online') {
+      online = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+  }
+  if (!online) throw new OrchCliError('Backend did not register with Systems Manager in ten minutes.');
   const sendRes = await ssm.send(
     new SendCommandCommand({
       DocumentName: 'AWS-RunShellScript',
       InstanceIds: [backendInstanceId],
       TimeoutSeconds: 900,
-      Parameters: { commands: [script] },
+      Parameters: { commands: [script], executionTimeout: ['1200'] },
     }),
   );
   const cmdId = sendRes.Command?.CommandId;
@@ -236,17 +316,21 @@ export async function runBringUp(repoRoot: string): Promise<void> {
   }
 
   let ssmOut = '';
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 120; i++) {
     await new Promise((r) => setTimeout(r, 10000));
-    const inv = await ssm.send(
-      new GetCommandInvocationCommand({ CommandId: cmdId, InstanceId: backendInstanceId }),
-    );
+    const inv = await ssm
+      .send(new GetCommandInvocationCommand({ CommandId: cmdId, InstanceId: backendInstanceId }))
+      .catch((error) => {
+        if (error.name === 'InvocationDoesNotExist') return null;
+        throw error;
+      });
+    if (!inv) continue;
     if (inv.Status === 'Success') {
       ssmOut = inv.StandardOutputContent ?? '';
       break;
     }
     if (inv.Status === 'Failed' || inv.Status === 'TimedOut' || inv.Status === 'Cancelled') {
-      throw new OrchCliError(`Backend setup failed: ${inv.StandardErrorContent ?? inv.Status}`);
+      throw new OrchCliError('Backend setup failed. Inspect the private SSM invocation.');
     }
   }
   if (!ssmOut) {
@@ -256,6 +340,7 @@ export async function runBringUp(repoRoot: string): Promise<void> {
 
   // 5. Register 4 forms and 3 scripts before the 1 workflow (SOW p. 18, R-18.08)
   const client = new OrchHttpClient(endpoint, operatorToken);
+  await client.assertOperator();
   const seedOrder: Array<{ kind: TemplateKind; file: string }> = [
     { kind: 'form', file: 'own-gmail.form-template.json' },
     { kind: 'form', file: 'own-aws-account.form-template.json' },

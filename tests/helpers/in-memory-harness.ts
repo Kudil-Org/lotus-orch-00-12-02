@@ -27,6 +27,7 @@ import {
   type AwsStackInfo,
   type EventSink,
   type OrchStore,
+  type ExecutionState,
   type StepAttemptRecord,
   type StoredCustomer,
   type StoredDesktopToken,
@@ -38,6 +39,13 @@ import {
 } from '../../packages/service/dist/index.js';
 
 export class InMemoryOrchStore implements OrchStore {
+  private progressByCustomer = new Map<string, ExecutionState>();
+  async progress(id: string) {
+    return structuredClone(this.progressByCustomer.get(id) ?? {});
+  }
+  async saveProgress(id: string, state: ExecutionState) {
+    this.progressByCustomer.set(id, structuredClone(state));
+  }
   public templates = new Map<string, TemplateRecord>();
   public customers = new Map<string, StoredCustomer>();
   public runs = new Map<string, StoredRun>();
@@ -91,10 +99,7 @@ export class InMemoryOrchStore implements OrchStore {
   }
 
   async getCustomerByEmail(email: string): Promise<StoredCustomer | null> {
-    return (
-      [...this.customers.values()].find((c) => c.email.toLowerCase() === email.toLowerCase()) ??
-      null
-    );
+    return [...this.customers.values()].find((c) => c.email.toLowerCase() === email.toLowerCase()) ?? null;
   }
 
   async getCustomerByCognitoSub(sub: string): Promise<StoredCustomer | null> {
@@ -212,9 +217,8 @@ export class InMemoryOrchStore implements OrchStore {
 
   async getActiveOfficeJob(customerGuid: string): Promise<OfficeJob | null> {
     return (
-      [...this.jobs.values()].find(
-        (j) => j.customer_guid === customerGuid && j.status === 'working',
-      ) ?? null
+      [...this.jobs.values()].find((j) => j.customer_guid === customerGuid && j.status === 'working') ??
+      null
     );
   }
 
@@ -235,7 +239,10 @@ export class InMemoryOrchStore implements OrchStore {
   }
 
   async upsertRemovalSteps(customerGuid: string, steps: StoredRemovalStep[]): Promise<void> {
-    this.removals.set(customerGuid, steps.map((s) => ({ ...s })));
+    this.removals.set(
+      customerGuid,
+      steps.map((s) => ({ ...s })),
+    );
   }
 
   async saveFinalReport(customerGuid: string, report: OfficeReport): Promise<void> {
@@ -255,10 +262,7 @@ export class InMemoryOrchStore implements OrchStore {
   }
 
   async saveIdempotency(record: StoredIdempotency): Promise<void> {
-    this.idempotency.set(
-      `${record.caller_sub}:${record.operation_id}:${record.idempotency_key}`,
-      record,
-    );
+    this.idempotency.set(`${record.caller_sub}:${record.operation_id}:${record.idempotency_key}`, record);
   }
 }
 
@@ -275,17 +279,16 @@ export class TestAuthVerifier implements AuthVerifier {
       throw new OrchProblemError('not-signed-in', 401, 'Invalid sign-in token.');
     }
     try {
-      const payload = JSON.parse(
-        Buffer.from(parts[1], 'base64url').toString('utf8'),
-      ) as Record<string, unknown>;
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as Record<
+        string,
+        unknown
+      >;
       const sub = String(payload.sub ?? '');
       if (!sub) {
         throw new Error('Missing sub');
       }
       const email = String(payload.email ?? '');
-      const groups = Array.isArray(payload['cognito:groups'])
-        ? payload['cognito:groups'].map(String)
-        : [];
+      const groups = Array.isArray(payload['cognito:groups']) ? payload['cognito:groups'].map(String) : [];
       return {
         sub,
         email,
@@ -303,11 +306,7 @@ export class TestAuthVerifier implements AuthVerifier {
   }
 }
 
-export function makeTestJwt(claims: {
-  sub: string;
-  email: string;
-  groups?: string[];
-}): string {
+export function makeTestJwt(claims: { sub: string; email: string; groups?: string[] }): string {
   const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
   const body = Buffer.from(
     JSON.stringify({
@@ -548,6 +547,7 @@ export class TestEventSink implements EventSink {
 }
 
 export class TestWindmillClient implements WindmillClient {
+  readonly inline = true;
   public starts = 0;
   public resumes = 0;
 
@@ -611,5 +611,17 @@ export function createTestHarness() {
     }
   }
 
-  return { repoRoot, sowDir, registry, store, auth, aws, events, windmill, service, router, seedAllEightTemplates };
+  return {
+    repoRoot,
+    sowDir,
+    registry,
+    store,
+    auth,
+    aws,
+    events,
+    windmill,
+    service,
+    router,
+    seedAllEightTemplates,
+  };
 }

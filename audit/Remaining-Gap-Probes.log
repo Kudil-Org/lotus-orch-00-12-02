@@ -1,0 +1,198 @@
+(node:13148) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Γ£û G01 distinct logical stack generations must use distinct request tokens (26.5599ms)
+Γ£û G06 desktop token must not be issued for externally deleted office (289.1057ms)
+Γ£û G07 empty typed health fields must not make a check successful (180.5295ms)
+Γ£û G08 failure trailer must not coexist with accepted status=done (116.9289ms)
+Γ£û G09 custom form must reject collection of authentication code (110.1369ms)
+Γ£û G10 finished office-free workflow must not prevent teardown (0.9902ms)
+Γ£û G11 stack ready without installer completion must not report desktop ready (109.5392ms)
+Γ£û G03 authenticated terminal workflow failure must be recorded, not rejected (87.1105ms)
+Γ£û G12 rejected signed callback must not consume the pending wake (99.4922ms)
+Γ£û G06 existing desktop token must not authenticate after office is deleted (93.2224ms)
+Γä╣ tests 10
+Γä╣ suites 0
+Γä╣ pass 0
+Γä╣ fail 10
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 3241.0107
+
+Γ£û failing tests:
+
+test at audit\remaining-gap-probes.mjs:34:1
+Γ£û G01 distinct logical stack generations must use distinct request tokens (26.5599ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'office-same-owner'
+      at TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:45:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'office-same-owner',
+    expected: 'office-same-owner',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at audit\remaining-gap-probes.mjs:48:1
+Γ£û G06 desktop token must not be issued for externally deleted office (289.1057ms)
+  AssertionError [ERR_ASSERTION]: Missing expected rejection.
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:52:3)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { type: 'office-not-ready' },
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at audit\remaining-gap-probes.mjs:55:1
+Γ£û G07 empty typed health fields must not make a check successful (180.5295ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'done'
+      at TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:64:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'done',
+    expected: 'done',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at audit\remaining-gap-probes.mjs:67:1
+Γ£û G08 failure trailer must not coexist with accepted status=done (116.9289ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'done'
+      at TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:75:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'done',
+    expected: 'done',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at audit\remaining-gap-probes.mjs:78:1
+Γ£û G09 custom form must reject collection of authentication code (110.1369ms)
+  AssertionError [ERR_ASSERTION]: Secret-request detection returned null
+      at TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:84:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at audit\remaining-gap-probes.mjs:87:1
+Γ£û G10 finished office-free workflow must not prevent teardown (0.9902ms)
+  AssertionError [ERR_ASSERTION]: Got unwanted exception.
+  Actual message: "bring-down refused: 1 customer office(s) or work in progress."
+      at TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:88:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1306:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:897:18)
+      at Test.postRun (node:internal/test_runner/test:1447:19)
+      at Test.run (node:internal/test_runner/test:1372:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: OrchCliError: bring-down refused: 1 customer office(s) or work in progress.
+        at assertNoActiveOffices (D:\Interworks\Sow 00 12 02\orch-repo\packages\cli\src\commands\bring-down.ts:21:11)
+        at file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:88:29
+        at getActual (node:assert:611:5)
+        at strict.doesNotThrow (node:assert:779:32)
+        at TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:88:10)
+        at Test.runInAsyncScope (node:async_hooks:227:14)
+        at Test.run (node:internal/test_runner/test:1306:25)
+        at Test.processPendingSubtests (node:internal/test_runner/test:897:18)
+        at Test.postRun (node:internal/test_runner/test:1447:19)
+        at Test.run (node:internal/test_runner/test:1372:12),
+    expected: undefined,
+    operator: 'doesNotThrow',
+    diff: 'simple'
+  }
+
+test at audit\remaining-gap-probes.mjs:91:1
+Γ£û G11 stack ready without installer completion must not report desktop ready (109.5392ms)
+  AssertionError [ERR_ASSERTION]: Expected "actual" to be strictly unequal to:
+  
+  'ready'
+      at TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:96:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'ready',
+    expected: 'ready',
+    operator: 'notStrictEqual',
+    diff: 'simple'
+  }
+
+test at audit\remaining-gap-probes.mjs:99:1
+Γ£û G03 authenticated terminal workflow failure must be recorded, not rejected (87.1105ms)
+  Error [OrchProblemError]: Unexpected callback state.
+      at OrchService.recordStep (D:\Interworks\Sow 00 12 02\orch-repo\packages\service\src\core\orch-service.ts:1240:20)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:113:3)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    type: 'invalid-request',
+    status: 400,
+    detail: undefined
+  }
+
+test at audit\remaining-gap-probes.mjs:117:1
+Γ£û G12 rejected signed callback must not consume the pending wake (99.4922ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + undefined
+  - '01a29514-f9b8-7485-bcb3-c7d6861199ae'
+  
+      at TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:132:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: '01a29514-f9b8-7485-bcb3-c7d6861199ae',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at audit\remaining-gap-probes.mjs:135:1
+Γ£û G06 existing desktop token must not authenticate after office is deleted (93.2224ms)
+  AssertionError [ERR_ASSERTION]: Verifier returned yes for an externally deleted office
+      at TestContext.<anonymous> (file:///D:/Interworks/Sow%2000%2012%2002/orch-repo/audit/remaining-gap-probes.mjs:140:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

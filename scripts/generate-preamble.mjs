@@ -9,7 +9,7 @@ const rows = [];
 const seen = new Set();
 
 for (const [pkgPath, meta] of Object.entries(lock.packages ?? {})) {
-  if (!pkgPath || !pkgPath.includes('node_modules/')) continue;
+  if (meta.link || !pkgPath || !pkgPath.includes('node_modules/')) continue;
   const name = pkgPath.split('node_modules/').pop();
   const version = meta.version ?? 'unknown';
   const license = meta.license ?? 'See package';
@@ -41,6 +41,14 @@ const lines = [
   '|---|---|---|',
   '| OpenTofu | `1.13.12` | MPL-2.0 |',
   '| OpenTofu AWS Provider (`hashicorp/aws`) | `6.75.0` | MPL-2.0 |',
+  '| OpenTofu Archive Provider (`hashicorp/archive`) | `2.8.1` | MPL-2.0 |',
+  '| OpenTofu Random Provider (`hashicorp/random`) | `3.9.1` | MPL-2.0 |',
+  '',
+  '## Windmill runtime dependency',
+  '',
+  '| Package | Version | License |',
+  '|---|---|---|',
+  '| `windmill-client` | `1.908.1` | Apache-2.0 |',
   '',
   '## Node.js / TypeScript Packages (`package-lock.json`)',
   '',

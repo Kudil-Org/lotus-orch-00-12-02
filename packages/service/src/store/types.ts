@@ -1,6 +1,7 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
 import type {
   CustomerStatus,
+  CustomerRecord,
   FormTemplate,
   OfficeJob,
   OfficeJobKind,
@@ -55,6 +56,7 @@ export interface StoredOffice {
   region: string | null;
   disk_gb: number | null;
   stack_name: string | null;
+  stack_id?: string | null;
   instance_id: string | null;
   public_ip: string | null;
   desktop_name: string | null;
@@ -69,6 +71,7 @@ export interface StoredDesktopToken {
   token_hash: string;
   customer_guid: string;
   desktop_name: string;
+  instance_id?: string | null;
   expires_at: string;
   created_at: string;
 }
@@ -100,9 +103,51 @@ export interface StepAttemptRecord {
   recorded_at: string;
 }
 
+export interface CommandProgress {
+  id: string;
+  deadline: number;
+}
+export type WindmillDispatch =
+  | { type: 'start'; payload: import('../windmill/client.js').WindmillStartPayload }
+  | { type: 'resume'; customer: string; wake: string; url: string; step: string };
+export interface StepTransitionReceipt {
+  wake: string;
+  outcome: 'done' | 'pending' | 'failed' | 'approved';
+  failures: number;
+}
+export interface ExecutionState {
+  transition?: StepTransitionReceipt;
+  wakeAt?: number;
+  jobWakeAt?: number;
+  removalWakeAt?: number;
+  versions?: Record<string, number>;
+  approved?: string;
+  retryBaseline?: Record<string, number>;
+  stackStarted?: number;
+  cleanup?: string;
+  installer?: CommandProgress;
+  check?: CommandProgress;
+  job?: { guid: string; command?: CommandProgress; rebooted?: number; facts?: CommandProgress; factsFailures?: number; factsDeadline?: number; bootBefore?: string; bootVerified?: boolean; };
+  deletion?: number;
+  wake?: string;
+  removalWake?: string;
+  jobWake?: string;
+}
 export interface OrchStore {
+  lockCustomer?(id: string): Promise<void>;
+  queueWindmill?(dispatch: WindmillDispatch): Promise<void>;
+  externalEffect?<T>(key: string, perform: () => Promise<T>, reconcile?: (startedAt:Date) => Promise<T | null>, scope?: string): Promise<T>;
+  hasUnresolvedEffect?(scope:string):Promise<boolean>;
+  hasPendingEffect?(key:string):Promise<boolean>;
+  lockIdempotency?(sub: string, op: string, key: string): Promise<void>;
+  progress(customerGuid: string): Promise<ExecutionState>;
+  saveProgress(customerGuid: string, progress: ExecutionState): Promise<void>;
   getLatestTemplate(kind: TemplateKind, id: string): Promise<TemplateRecord | null>;
-  getTemplateByFingerprint(kind: TemplateKind, id: string, fingerprint: string): Promise<TemplateRecord | null>;
+  getTemplateByFingerprint(
+    kind: TemplateKind,
+    id: string,
+    fingerprint: string,
+  ): Promise<TemplateRecord | null>;
   getTemplateByGuid(templateGuid: string): Promise<TemplateRecord | null>;
   listTemplates(): Promise<TemplateRecord[]>;
   insertTemplate(record: TemplateRecord): Promise<void>;
@@ -111,6 +156,7 @@ export interface OrchStore {
   getCustomerByEmail(email: string): Promise<StoredCustomer | null>;
   getCustomerByCognitoSub(sub: string): Promise<StoredCustomer | null>;
   listCustomers(): Promise<StoredCustomer[]>;
+  listCustomerRecords?(): Promise<CustomerRecord[]>;
   insertCustomer(customer: StoredCustomer): Promise<void>;
   updateCustomer(customer: StoredCustomer): Promise<void>;
 
@@ -122,7 +168,12 @@ export interface OrchStore {
   appendStepAttempt(attempt: StepAttemptRecord): Promise<void>;
   getStepAttempts(customerGuid: string, stepId?: string): Promise<StepAttemptRecord[]>;
 
-  saveFormAnswers(customerGuid: string, stepId: string, answers: Record<string, string | boolean>, answeredAt: string): Promise<void>;
+  saveFormAnswers(
+    customerGuid: string,
+    stepId: string,
+    answers: Record<string, string | boolean>,
+    answeredAt: string,
+  ): Promise<void>;
   getFormAnswers(customerGuid: string, stepId: string): Promise<Record<string, string | boolean> | null>;
 
   getOffice(customerGuid: string): Promise<StoredOffice | null>;

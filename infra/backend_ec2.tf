@@ -28,7 +28,7 @@ resource "aws_iam_role_policy" "backend_secrets" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue"]
-      Resource = aws_secretsmanager_secret.orch_runtime.arn
+      Resource = [aws_secretsmanager_secret.orch_runtime.arn, aws_secretsmanager_secret.windmill_token.arn]
     }]
   })
 }
@@ -38,6 +38,14 @@ resource "aws_iam_instance_profile" "backend_ec2" {
   role = aws_iam_role.backend_ec2.name
 }
 
+resource "aws_ebs_volume" "backend_data" {
+  availability_zone = aws_subnet.private_a.availability_zone
+  encrypted         = true
+  type              = "gp3"
+  size              = 100
+  tags              = { Name = "orch-backend-data" }
+}
+
 resource "aws_instance" "backend" {
   ami                         = data.aws_ssm_parameter.ubuntu_2404_amd64.value
   instance_type               = "m7i-flex.xlarge"
@@ -45,6 +53,10 @@ resource "aws_instance" "backend" {
   vpc_security_group_ids      = [aws_security_group.backend.id]
   iam_instance_profile        = aws_iam_instance_profile.backend_ec2.name
   associate_public_ip_address = false
+  # Upstream AMI changes must be handled as an explicit, backed-up upgrade, not a surprise replacement.
+  lifecycle {
+    ignore_changes = [ami, user_data, user_data_base64]
+  }
 
   metadata_options {
     http_tokens = "required"
@@ -57,36 +69,18 @@ resource "aws_instance" "backend" {
     delete_on_termination = true
   }
 
-  user_data = base64encode(<<-EOF
-    #!/bin/bash
-    set -euo pipefail
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update
-    apt-get install -y ca-certificates curl gnupg jq postgresql-client unzip
-    if ! command -v aws >/dev/null 2>&1; then
-      curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
-      unzip -q /tmp/awscliv2.zip -d /tmp
-      /tmp/aws/install --update
-      rm -rf /tmp/aws /tmp/awscliv2.zip
-    fi
-    install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-    chmod a+r /etc/apt/keyrings/docker.asc
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
-    apt-get update
-    DOCKER_VER=$(apt-cache madison docker-ce | awk '/29\.10\.2/{print $3; exit}')
-    COMPOSE_VER=$(apt-cache madison docker-compose-plugin | awk '/5\.8\.1/{print $3; exit}')
-    if [ -n "$DOCKER_VER" ] && [ -n "$COMPOSE_VER" ]; then
-      apt-get install -y "docker-ce=$DOCKER_VER" "docker-ce-cli=$DOCKER_VER" containerd.io "docker-compose-plugin=$COMPOSE_VER"
-    else
-      apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-    fi
-    systemctl enable --now docker
-    mkdir -p /opt/orch
-  EOF
-  )
+  depends_on = [aws_route_table_association.private_a, aws_route_table_association.public, aws_iam_role_policy_attachment.backend_ssm]
+  # The same idempotent preparation script is used by cloud-init and SSM repair.
+  user_data_base64 = base64encode(join("\n", ["#!/bin/bash", "export ORCH_DATA_VOLUME_ID=${aws_ebs_volume.backend_data.id}", file("${path.module}/../scripts/prepare-backend.sh")]))
 
   tags = {
     Name = "orch-backend"
   }
+}
+
+resource "aws_volume_attachment" "backend_data" {
+  device_name                    = "/dev/sdf"
+  volume_id                      = aws_ebs_volume.backend_data.id
+  instance_id                    = aws_instance.backend.id
+  stop_instance_before_detaching = true
 }

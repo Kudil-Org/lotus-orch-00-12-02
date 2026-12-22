@@ -92,12 +92,9 @@ describe('Orch CLI commands & exit codes (R-37, R-38, A35)', () => {
       failure: null,
     });
 
-    let bringDownFailed = false;
-    try {
-      await runCli(['bring-down']);
-    } catch {
-      bringDownFailed = true;
-    }
-    expect(bringDownFailed).toBe(true);
+    await expect(runCli(['bring-down'])).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('bring-down refused: 1 customer office(s) or work in progress.'),
+    });
   });
 });

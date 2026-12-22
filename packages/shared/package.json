@@ -17,5 +17,15 @@
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.0",
     "typescript": "7.1.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./secret-scan": {
+      "types": "./dist/secret-scan.d.ts",
+      "import": "./dist/secret-scan.js"
+    }
   }
 }

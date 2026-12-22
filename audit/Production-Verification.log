@@ -1,0 +1,68 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> lotus-orch@1.0.0 test
+> vitest run
+
+
+ RUN  v5.1.2 D:/Interworks/Sow 00 12 02/orch-repo
+
+
+ Test Files  6 passed (6)
+      Tests  47 passed (47)
+   Start at  02:13:21
+   Duration  14.30s (tests 64%, import 33%, transform 3%)
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> lotus-orch@1.0.0 test:audit
+> node --experimental-transform-types --test audit/orch-regressions.mjs audit/remaining-gap-probes.mjs
+
+(node:33156) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Γ£ö R01 Two offices created in one timestamp window have distinct DNS records (262.6679ms)
+Γ£ö R02 Windmill outage surfaces a dependency failure on run start (134.9771ms)
+Γ£ö R03 Answering a suspended form actually resumes Windmill (106.1277ms)
+Γ£ö R04 Failed first install is never sent twice to one instance (101.2069ms)
+Γ£ö R05 A pending command does not consume all three check attempts (86.5911ms)
+Γ£ö R06 Simultaneous jobs admit one request and refuse the other (127.7622ms)
+Γ£ö R07 Ready report retains the version of the installer that actually ran (83.1895ms)
+Γ£ö R08 PostgreSQL DATE survives the production office mapper (1.7845ms)
+Γ£ö R09 A pending stack deletion keeps the office active and its name intact (88.838ms)
+Γ£ö R10 Access removal links to the region where the grant stack was made (77.5725ms)
+Γ£ö R11 An explicit password request in form help is refused (73.0825ms)
+Γ£ö R12 Declining a charge leaves the run waiting without any stack (86.3585ms)
+(node:9072) ExperimentalWarning: Transform Types is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Γ£ö G01 distinct logical stack generations must use distinct request tokens (16.346ms)
+Γ£ö G06 desktop token must not be issued for externally deleted office (255.7048ms)
+Γ£ö G07 empty typed health fields must not make a check successful (156.6235ms)
+Γ£ö G08 failure trailer must not coexist with accepted status=done (103.0135ms)
+Γ£ö G09 custom form must reject collection of authentication code (90.0392ms)
+Γ£ö G10 finished office-free workflow must not prevent teardown (0.9082ms)
+Γ£ö G11 stack ready without installer completion must not report desktop ready (108.681ms)
+Γ£ö G03 authenticated terminal workflow failure must be recorded, not rejected (96.3955ms)
+Γ£ö G12 rejected signed callback must not consume the pending wake (76.7885ms)
+Γ£ö G06 existing desktop token must not authenticate after office is deleted (93.1505ms)
+Γä╣ tests 22
+Γä╣ suites 0
+Γä╣ pass 22
+Γä╣ fail 0
+Γä╣ cancelled 0
+Γä╣ skipped 0
+Γä╣ todo 0
+Γä╣ duration_ms 3139.358
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @lotus-orch/service@1.0.0 bundle:lambda
+> esbuild dist/lambda.js --bundle --platform=node --target=node22 --format=esm --outfile=dist-lambda/lambda.mjs --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" && node scripts/copy-lambda-schemas.mjs
+
+
+  dist-lambda\lambda.mjs  5.6mb
+
+Done in 689ms
+Copied SOW schemas into dist-lambda/sow.
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> lotus-orch@1.0.0 verify:p01
+> node scripts/verify-p01.mjs
+

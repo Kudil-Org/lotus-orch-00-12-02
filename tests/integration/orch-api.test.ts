@@ -104,14 +104,15 @@ describe('Orch HTTP API & full lifecycle acceptance suite (A01-A36, X01-X03)', (
     expect(badSig.status).toBe(401);
     expect(((await badSig.json()) as { type: string }).type).toBe('signature-refused');
 
-    // Valid HMAC format check passes auth and reaches 404 not-found for nonexistent run
+    // Valid HMAC format check passes auth and rejects an unknown run with the declared 400 Problem
     const goodSig = createHmac('sha256', auth.hmacSecret).update(stepBody, 'utf8').digest('hex');
     const signedMissing = await fetch(`${base}/office/orch/step-results`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Orch-Signature': goodSig },
       body: stepBody,
     });
-    expect(signedMissing.status).toBe(404);
+    expect(signedMissing.status).toBe(400);
+    expect(((await signedMissing.json()) as { type: string }).type).toBe('invalid-request');
   });
 
   it('executes full dual-customer lifecycle, care jobs, recovery, exit, teardown guard, and privacy audit (A08-A36)', async () => {
@@ -225,7 +226,18 @@ describe('Orch HTTP API & full lifecycle acceptance suite (A01-A36, X01-X03)', (
     );
     expect(wrongAcc.status).toBe(200);
     expect(wrongAcc.data.waiting_for?.step).toBe('grant-access');
-    expect(wrongAcc.data.waiting_for?.access_grant_address).toContain('console.aws.amazon.com');
+    const grantUrl = new URL(wrongAcc.data.waiting_for!.access_grant_address!);
+    expect(grantUrl.origin).toBe('https://ap-south-1.console.aws.amazon.com');
+    expect(grantUrl.pathname).toBe('/cloudformation/home');
+    expect(grantUrl.searchParams.get('region')).toBe('ap-south-1');
+    const [grantRoute, grantQuery] = grantUrl.hash.slice(1).split('?');
+    expect(grantRoute).toBe('/stacks/create/review');
+    const grantParams = new URLSearchParams(grantQuery);
+    expect(grantParams.get('stackName')).toBe('lotus-office-access');
+    expect(grantParams.get('templateURL')).toBe('https://s3.example.com/templates/customer-access.cloudformation.yaml');
+    expect(grantParams.get('param_TrustedAccount')).toBe('999988887777');
+    expect(grantParams.get('param_TrustedRole')).toBe('orch-service-role');
+    expect(grantParams.get('param_ExternalId')).toMatch(/^[A-Za-z0-9-]{32,64}$/);
 
     // A13: Correct 12-digit account passes check-access -> advances to choose-office
     const goodAcc = await req<RunRecord>(
@@ -324,18 +336,54 @@ describe('Orch HTTP API & full lifecycle acceptance suite (A01-A36, X01-X03)', (
     }
 
     // Complete Customer 2 in second AWS account (A23)
-    await req('POST', `/office/orch/customers/${c2Guid}/run/answers`, c2Jwt, { step: 'own-aws-account', answers: { ready: true, mine: true }, yes: null }, 'ans-c2-aws');
-    await req('POST', `/office/orch/customers/${c2Guid}/run/answers`, c2Jwt, { step: 'grant-access', answers: { account: '444455556666', done: true }, yes: null }, 'ans-c2-grant');
-    await req('POST', `/office/orch/customers/${c2Guid}/run/answers`, c2Jwt, { step: 'choose-office', answers: { size: 'low', region: 'eu-west-1' }, yes: null }, 'ans-c2-choose');
-    const c2Ready = await req<RunRecord>('POST', `/office/orch/customers/${c2Guid}/run/answers`, c2Jwt, { step: 'make-office', answers: null, yes: true }, 'ans-c2-yes');
+    await req(
+      'POST',
+      `/office/orch/customers/${c2Guid}/run/answers`,
+      c2Jwt,
+      { step: 'own-aws-account', answers: { ready: true, mine: true }, yes: null },
+      'ans-c2-aws',
+    );
+    await req(
+      'POST',
+      `/office/orch/customers/${c2Guid}/run/answers`,
+      c2Jwt,
+      { step: 'grant-access', answers: { account: '444455556666', done: true }, yes: null },
+      'ans-c2-grant',
+    );
+    await req(
+      'POST',
+      `/office/orch/customers/${c2Guid}/run/answers`,
+      c2Jwt,
+      { step: 'choose-office', answers: { size: 'low', region: 'eu-west-1' }, yes: null },
+      'ans-c2-choose',
+    );
+    const c2Ready = await req<RunRecord>(
+      'POST',
+      `/office/orch/customers/${c2Guid}/run/answers`,
+      c2Jwt,
+      { step: 'make-office', answers: null, yes: true },
+      'ans-c2-yes',
+    );
     expect(c2Ready.data.status).toBe('finished');
 
     // A25-A28: Operator check, customer refusal, concurrent job refusal (409 job-running), v2 check, restart
-    const custJobAttempt = await req<{ type: string }>('POST', `/office/orch/customers/${c1Guid}/jobs`, c1Jwt, { job: 'check' }, 'job-c1-cust');
+    const custJobAttempt = await req<{ type: string }>(
+      'POST',
+      `/office/orch/customers/${c1Guid}/jobs`,
+      c1Jwt,
+      { job: 'check' },
+      'job-c1-cust',
+    );
     expect(custJobAttempt.status).toBe(403);
     expect(custJobAttempt.data.type).toBe('not-allowed');
 
-    const check1 = await req<OfficeJob>('POST', `/office/orch/customers/${c1Guid}/jobs`, opJwt, { job: 'check' }, 'job-op-check1');
+    const check1 = await req<OfficeJob>(
+      'POST',
+      `/office/orch/customers/${c1Guid}/jobs`,
+      opJwt,
+      { job: 'check' },
+      'job-op-check1',
+    );
     expect(check1.data.status).toBe('done');
     expect(Object.keys(check1.data.reports)).toHaveLength(12);
 
@@ -351,12 +399,24 @@ describe('Orch HTTP API & full lifecycle acceptance suite (A01-A36, X01-X03)', (
       reports: {},
       failure: null,
     });
-    const concurrent = await req<{ type: string }>('POST', `/office/orch/customers/${c1Guid}/jobs`, opJwt, { job: 'check' }, 'job-op-conc');
+    const concurrent = await req<{ type: string }>(
+      'POST',
+      `/office/orch/customers/${c1Guid}/jobs`,
+      opJwt,
+      { job: 'check' },
+      'job-op-conc',
+    );
     expect(concurrent.status).toBe(409);
     expect(concurrent.data.type).toBe('job-running');
 
     // X03: Customer cannot remove office while job is working -> 409 still-working
-    const remWhileWorking = await req<{ type: string }>('POST', `/office/orch/customers/${c1Guid}/removal`, c1Jwt, { yes: true }, 'rem-c1-working');
+    const remWhileWorking = await req<{ type: string }>(
+      'POST',
+      `/office/orch/customers/${c1Guid}/removal`,
+      c1Jwt,
+      { yes: true },
+      'rem-c1-working',
+    );
     expect(remWhileWorking.status).toBe(409);
     expect(remWhileWorking.data.type).toBe('still-working');
 
@@ -373,7 +433,8 @@ describe('Orch HTTP API & full lifecycle acceptance suite (A01-A36, X01-X03)', (
       failure: null,
     });
 
-    const latestCheckTmpl = (await store.getLatestTemplate('script', 'check-office'))!.template as unknown as ScriptTemplate;
+    const latestCheckTmpl = (await store.getLatestTemplate('script', 'check-office'))!
+      .template as unknown as ScriptTemplate;
     const v2Check: ScriptTemplate = {
       ...latestCheckTmpl,
       reports: [...latestCheckTmpl.reports, 'kernel_version'],
@@ -381,11 +442,23 @@ describe('Orch HTTP API & full lifecycle acceptance suite (A01-A36, X01-X03)', (
     };
     await service.registerTemplate(opCaller, { kind: 'script', template: v2Check });
     aws.checkScriptExtraOutput = true;
-    const check2 = await req<OfficeJob>('POST', `/office/orch/customers/${c1Guid}/jobs`, opJwt, { job: 'check' }, 'job-op-check2');
+    const check2 = await req<OfficeJob>(
+      'POST',
+      `/office/orch/customers/${c1Guid}/jobs`,
+      opJwt,
+      { job: 'check' },
+      'job-op-check2',
+    );
     expect(Object.keys(check2.data.reports)).toHaveLength(13);
     expect(check2.data.reports.kernel_version).toBe('6.8.0-generic');
 
-    const restartJob = await req<OfficeJob>('POST', `/office/orch/customers/${c1Guid}/jobs`, opJwt, { job: 'restart' }, 'job-op-restart');
+    const restartJob = await req<OfficeJob>(
+      'POST',
+      `/office/orch/customers/${c1Guid}/jobs`,
+      opJwt,
+      { job: 'restart' },
+      'job-op-restart',
+    );
     expect(restartJob.data.status).toBe('done');
     expect(restartJob.data.reports.desktop_running).toBe('yes');
     expect(aws.rebootCount).toBe(1);
@@ -400,21 +473,49 @@ describe('Orch HTTP API & full lifecycle acceptance suite (A01-A36, X01-X03)', (
     expect(rep1Text).not.toContain('111122223333');
 
     // A32-A33: Operator removal refused; Customer 2 exits, revokes access, repeats safely
-    const opRemove = await req<{ type: string }>('POST', `/office/orch/customers/${c2Guid}/removal`, opJwt, { yes: true }, 'rem-op');
+    const opRemove = await req<{ type: string }>(
+      'POST',
+      `/office/orch/customers/${c2Guid}/removal`,
+      opJwt,
+      { yes: true },
+      'rem-op',
+    );
     expect(opRemove.status).toBe(403);
     expect(opRemove.data.type).toBe('not-allowed');
 
-    const c2Leave1 = await req<Removal>('POST', `/office/orch/customers/${c2Guid}/removal`, c2Jwt, { yes: true }, 'rem-c2-1');
+    const c2Leave1 = await req<Removal>(
+      'POST',
+      `/office/orch/customers/${c2Guid}/removal`,
+      c2Jwt,
+      { yes: true },
+      'rem-c2-1',
+    );
     expect(c2Leave1.status).toBe(202);
     expect(c2Leave1.data.status).toBe('leaving');
     expect(c2Leave1.data.access_removal_address).toContain('console.aws.amazon.com');
 
     aws.revokedAccounts.add('444455556666');
-    const c2Leave2 = await req<Removal>('POST', `/office/orch/customers/${c2Guid}/removal`, c2Jwt, { yes: true }, 'rem-c2-2');
+    const c2Leave2 = await req<Removal>(
+      'POST',
+      `/office/orch/customers/${c2Guid}/removal`,
+      c2Jwt,
+      { yes: true },
+      'rem-c2-2',
+    );
     expect(c2Leave2.data.status).toBe('left');
-    const c2Leave3 = await req<Removal>('POST', `/office/orch/customers/${c2Guid}/removal`, c2Jwt, { yes: true }, 'rem-c2-3');
+    const c2Leave3 = await req<Removal>(
+      'POST',
+      `/office/orch/customers/${c2Guid}/removal`,
+      c2Jwt,
+      { yes: true },
+      'rem-c2-3',
+    );
     expect(c2Leave3.data.status).toBe('left');
-    const c2DeskAfter = await req<{ type: string }>('GET', `/office/orch/customers/${c2Guid}/desktop`, c2Jwt);
+    const c2DeskAfter = await req<{ type: string }>(
+      'GET',
+      `/office/orch/customers/${c2Guid}/desktop`,
+      c2Jwt,
+    );
     expect(c2DeskAfter.status).toBe(409);
     expect(c2DeskAfter.data.type).toBe('office-not-ready');
 
@@ -441,16 +542,29 @@ describe('Orch HTTP API & full lifecycle acceptance suite (A01-A36, X01-X03)', (
 
     const cRes = await fetch(`${base}/office/orch/customers`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${opJwt}`, 'Content-Type': 'application/json', 'Idempotency-Key': 'a29-invite-001' },
+      headers: {
+        Authorization: `Bearer ${opJwt}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'a29-invite-001',
+      },
       body: JSON.stringify({ name: 'Carol Retry', email: 'carol@example.com', workflow: 'cloud-office' }),
     });
     const carol = (await cRes.json()) as CustomerRecord;
     const cJwt = makeTestJwt({ sub: 'sub-carol', email: 'carol@example.com' });
 
-    const postAns = (step: string, answers: Record<string, string | boolean> | null, yes: boolean | null, k: string) =>
+    const postAns = (
+      step: string,
+      answers: Record<string, string | boolean> | null,
+      yes: boolean | null,
+      k: string,
+    ) =>
       fetch(`${base}/office/orch/customers/${carol.customer_guid}/run/answers`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${cJwt}`, 'Content-Type': 'application/json', 'Idempotency-Key': k },
+        headers: {
+          Authorization: `Bearer ${cJwt}`,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': k,
+        },
         body: JSON.stringify({ step, answers, yes }),
       }).then((r) => r.json() as Promise<RunRecord>);
 

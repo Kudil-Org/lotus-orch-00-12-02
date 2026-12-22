@@ -41,6 +41,7 @@ variable "route53_domain" {
 }
 
 variable "route53_zone_id" {
+  default     = ""
   type        = string
   description = "Route 53 Hosted Zone ID for route53_domain."
 }
@@ -62,3 +63,14 @@ variable "ui_dist_path" {
   default     = "../packages/ui/dist"
   description = "Path to built Standard UI static assets."
 }
+
+data "aws_route53_zone" "existing" {
+  count        = var.route53_zone_id == "" ? 1 : 0
+  name         = var.route53_domain
+  private_zone = false
+}
+
+locals {
+  zone_id = var.route53_zone_id != "" ? var.route53_zone_id : data.aws_route53_zone.existing[0].zone_id
+}
+

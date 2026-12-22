@@ -11,9 +11,15 @@ interface ConsentCardProps {
 export function ConsentCard({ stepId, says, submitting, note, onDecide }: ConsentCardProps) {
   return (
     <div className="orch-card" data-testid={`consent-card-${stepId}`}>
-      <h2 className="orch-card-title">Confirm cloud machine creation</h2>
+      <h2 className="orch-card-title">
+        {stepId === 'make-office' ? 'Confirm cloud machine creation' : 'Confirm this step'}
+      </h2>
       <p className="orch-card-intro">{says}</p>
-      {note && <p className="orch-help" data-testid="consent-note">{note}</p>}
+      {note && (
+        <p className="orch-help" data-testid="consent-note">
+          {note}
+        </p>
+      )}
       <div className="orch-action-row">
         <button
           type="button"

@@ -48,8 +48,13 @@ resource "aws_cloudfront_distribution" "orch_portal" {
   }
 
   origin {
-    domain_name = replace(aws_apigatewayv2_api.orch.api_endpoint, "https://", "")
+    domain_name = "${aws_api_gateway_rest_api.orch.id}.execute-api.${var.aws_region}.amazonaws.com"
+    origin_path = "/prod"
     origin_id   = "orch-apigw"
+    custom_header {
+      name  = "X-Orch-Origin"
+      value = random_password.origin.result
+    }
     custom_origin_config {
       http_port              = 80
       https_port             = 443
@@ -89,11 +94,8 @@ resource "aws_cloudfront_distribution" "orch_portal" {
     }
   }
 
-  custom_error_response {
-    error_code         = 404
-    response_code      = 200
-    response_page_path = "/index.html"
-  }
+
+
 
   restrictions {
     geo_restriction {

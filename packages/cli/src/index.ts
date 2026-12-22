@@ -26,6 +26,12 @@ export async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
   const repoRoot = resolve(import.meta.dirname, '../../..');
 
+  try {
+    process.loadEnvFile(resolve(repoRoot, '.env'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+
   switch (command) {
     case 'bring-up':
       await runBringUp(repoRoot);
@@ -56,7 +62,7 @@ export async function main(argv: string[]): Promise<void> {
       await cmdReport(rest[0]);
       break;
     case 'bring-down':
-      await runBringDown(repoRoot);
+      await runBringDown(repoRoot, rest.includes('--resume'));
       break;
     default:
       throw new OrchCliError(
@@ -68,5 +74,5 @@ export async function main(argv: string[]): Promise<void> {
 main(process.argv.slice(2)).catch((err: unknown) => {
   const msg = err instanceof Error ? err.message : String(err);
   console.error(msg);
-  process.exit(1);
+  process.exitCode = 1;
 });

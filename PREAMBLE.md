@@ -17,6 +17,14 @@ Per SOW 00/12/02 (pp. 1, 7, 46), the open-source components below are used unmod
 |---|---|---|
 | OpenTofu | `1.13.12` | MPL-2.0 |
 | OpenTofu AWS Provider (`hashicorp/aws`) | `6.75.0` | MPL-2.0 |
+| OpenTofu Archive Provider (`hashicorp/archive`) | `2.8.1` | MPL-2.0 |
+| OpenTofu Random Provider (`hashicorp/random`) | `3.9.1` | MPL-2.0 |
+
+## Windmill runtime dependency
+
+| Package | Version | License |
+|---|---|---|
+| `windmill-client` | `1.908.1` | Apache-2.0 |
 
 ## Node.js / TypeScript Packages (`package-lock.json`)
 
@@ -32,6 +40,7 @@ Per SOW 00/12/02 (pp. 1, 7, 46), the open-source components below are used unmod
 | `@aws-sdk/client-cognito-identity-provider` | `3.1194.0` | Apache-2.0 |
 | `@aws-sdk/client-dlm` | `3.1194.0` | Apache-2.0 |
 | `@aws-sdk/client-ec2` | `3.1194.0` | Apache-2.0 |
+| `@aws-sdk/client-lambda` | `3.1194.0` | Apache-2.0 |
 | `@aws-sdk/client-route-53` | `3.1194.0` | Apache-2.0 |
 | `@aws-sdk/client-s3` | `3.1194.0` | Apache-2.0 |
 | `@aws-sdk/client-secrets-manager` | `3.1194.0` | Apache-2.0 |
@@ -57,57 +66,31 @@ Per SOW 00/12/02 (pp. 1, 7, 46), the open-source components below are used unmod
 | `@aws/lambda-invoke-store` | `0.3.0` | Apache-2.0 |
 | `@babel/runtime` | `7.29.20` | MIT |
 | `@esbuild/aix-ppc64` | `0.25.12` | MIT |
-| `@esbuild/aix-ppc64` | `0.28.2` | MIT |
 | `@esbuild/android-arm` | `0.25.12` | MIT |
-| `@esbuild/android-arm` | `0.28.2` | MIT |
 | `@esbuild/android-arm64` | `0.25.12` | MIT |
-| `@esbuild/android-arm64` | `0.28.2` | MIT |
 | `@esbuild/android-x64` | `0.25.12` | MIT |
-| `@esbuild/android-x64` | `0.28.2` | MIT |
 | `@esbuild/darwin-arm64` | `0.25.12` | MIT |
-| `@esbuild/darwin-arm64` | `0.28.2` | MIT |
 | `@esbuild/darwin-x64` | `0.25.12` | MIT |
-| `@esbuild/darwin-x64` | `0.28.2` | MIT |
 | `@esbuild/freebsd-arm64` | `0.25.12` | MIT |
-| `@esbuild/freebsd-arm64` | `0.28.2` | MIT |
 | `@esbuild/freebsd-x64` | `0.25.12` | MIT |
-| `@esbuild/freebsd-x64` | `0.28.2` | MIT |
 | `@esbuild/linux-arm` | `0.25.12` | MIT |
-| `@esbuild/linux-arm` | `0.28.2` | MIT |
 | `@esbuild/linux-arm64` | `0.25.12` | MIT |
-| `@esbuild/linux-arm64` | `0.28.2` | MIT |
 | `@esbuild/linux-ia32` | `0.25.12` | MIT |
-| `@esbuild/linux-ia32` | `0.28.2` | MIT |
 | `@esbuild/linux-loong64` | `0.25.12` | MIT |
-| `@esbuild/linux-loong64` | `0.28.2` | MIT |
 | `@esbuild/linux-mips64el` | `0.25.12` | MIT |
-| `@esbuild/linux-mips64el` | `0.28.2` | MIT |
 | `@esbuild/linux-ppc64` | `0.25.12` | MIT |
-| `@esbuild/linux-ppc64` | `0.28.2` | MIT |
 | `@esbuild/linux-riscv64` | `0.25.12` | MIT |
-| `@esbuild/linux-riscv64` | `0.28.2` | MIT |
 | `@esbuild/linux-s390x` | `0.25.12` | MIT |
-| `@esbuild/linux-s390x` | `0.28.2` | MIT |
 | `@esbuild/linux-x64` | `0.25.12` | MIT |
-| `@esbuild/linux-x64` | `0.28.2` | MIT |
 | `@esbuild/netbsd-arm64` | `0.25.12` | MIT |
-| `@esbuild/netbsd-arm64` | `0.28.2` | MIT |
 | `@esbuild/netbsd-x64` | `0.25.12` | MIT |
-| `@esbuild/netbsd-x64` | `0.28.2` | MIT |
 | `@esbuild/openbsd-arm64` | `0.25.12` | MIT |
-| `@esbuild/openbsd-arm64` | `0.28.2` | MIT |
 | `@esbuild/openbsd-x64` | `0.25.12` | MIT |
-| `@esbuild/openbsd-x64` | `0.28.2` | MIT |
 | `@esbuild/openharmony-arm64` | `0.25.12` | MIT |
-| `@esbuild/openharmony-arm64` | `0.28.2` | MIT |
 | `@esbuild/sunos-x64` | `0.25.12` | MIT |
-| `@esbuild/sunos-x64` | `0.28.2` | MIT |
 | `@esbuild/win32-arm64` | `0.25.12` | MIT |
-| `@esbuild/win32-arm64` | `0.28.2` | MIT |
 | `@esbuild/win32-ia32` | `0.25.12` | MIT |
-| `@esbuild/win32-ia32` | `0.28.2` | MIT |
 | `@esbuild/win32-x64` | `0.25.12` | MIT |
-| `@esbuild/win32-x64` | `0.28.2` | MIT |
 | `@floating-ui/core` | `1.8.1` | MIT |
 | `@floating-ui/dom` | `1.8.1` | MIT |
 | `@floating-ui/react-dom` | `2.1.10` | MIT |
@@ -115,10 +98,6 @@ Per SOW 00/12/02 (pp. 1, 7, 46), the open-source components below are used unmod
 | `@jridgewell/resolve-uri` | `3.1.3` | MIT |
 | `@jridgewell/sourcemap-codec` | `1.6.0` | MIT |
 | `@jridgewell/trace-mapping` | `0.3.31` | MIT |
-| `@lotus-orch/cli` | `unknown` | See package |
-| `@lotus-orch/service` | `unknown` | See package |
-| `@lotus-orch/shared` | `unknown` | See package |
-| `@lotus-orch/ui` | `unknown` | See package |
 | `@oxc-project/types` | `0.163.0` | MIT |
 | `@playwright/test` | `1.66.1` | Apache-2.0 |
 | `@radix-ui/react-accessible-icon` | `1.2.5` | MIT |
@@ -248,7 +227,6 @@ Per SOW 00/12/02 (pp. 1, 7, 46), the open-source components below are used unmod
 | `detect-node-es` | `1.1.0` | MIT |
 | `es-module-lexer` | `2.3.2` | MIT |
 | `esbuild` | `0.25.12` | MIT |
-| `esbuild` | `0.28.2` | MIT |
 | `estree-walker` | `3.0.3` | MIT |
 | `expect-type` | `1.4.0` | Apache-2.0 |
 | `fast-deep-equal` | `3.1.3` | MIT |

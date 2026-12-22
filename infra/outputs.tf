@@ -5,8 +5,8 @@ output "orch_endpoint" {
 }
 
 output "api_gateway_endpoint" {
-  value       = aws_apigatewayv2_api.orch.api_endpoint
-  description = "Underlying AWS API Gateway HTTP API endpoint."
+  value       = aws_api_gateway_stage.orch.invoke_url
+  description = "Underlying AWS API Gateway REST API stage endpoint."
 }
 
 output "ui_bucket" {
@@ -47,4 +47,14 @@ output "customer_access_template_url" {
 output "cloud_office_template_url" {
   value       = "https://${aws_s3_bucket.public_assets.bucket_regional_domain_name}/${aws_s3_object.cloud_office_cfn.key}"
   description = "Public S3 URL for cloud-office.cloudformation.yaml."
+}
+
+output "windmill_token_arn" {
+  value       = aws_secretsmanager_secret.windmill_token.arn
+  description = "Private runtime token secret ARN (not its contents)."
+}
+
+output "backend_data_volume_id" {
+  value       = aws_ebs_volume.backend_data.id
+  description = "Expected persistent volume for idempotent SSM host preparation."
 }

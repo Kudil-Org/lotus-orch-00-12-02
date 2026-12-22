@@ -62,6 +62,7 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
         res.end(
           JSON.stringify({
             endpointUrl: apiBase,
+            testMode: true,
             cognitoRegion: 'ap-south-1',
             cognitoUserPoolId: '',
             cognitoAppClientId: '',
@@ -72,7 +73,8 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
       }
       const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
       const full = path.join(uiDist, rel);
-      const target = fs.existsSync(full) && fs.statSync(full).isFile() ? full : path.join(uiDist, 'index.html');
+      const target =
+        fs.existsSync(full) && fs.statSync(full).isFile() ? full : path.join(uiDist, 'index.html');
       const ext = path.extname(target);
       const ct =
         ext === '.html'
@@ -96,6 +98,7 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
       await page.click('[data-testid="signin-submit"]');
 
       await expect(page.getByTestId('form-card-own-gmail')).toBeVisible();
+      await expect(page.getByTestId('header-open-office')).toBeDisabled();
       await expect(page.getByRole('heading', { name: 'Your own Gmail' })).toBeVisible();
       await expect(page.getByTestId('form-button-own-gmail')).toHaveAttribute(
         'href',
@@ -104,18 +107,31 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
 
       // A12 synthetic identifiable email must NEVER appear in LiteLLM payloads
       const secretMarkerEmail = 'synthetic-unique-marker-9981@gmail.com';
-      await page.fill('#field-own-gmail-address', secretMarkerEmail);
-      await page.check('#field-own-gmail-mine');
+      await page.getByLabel('Message Lotus').fill(secretMarkerEmail);
+      await page.getByLabel('Send message').click();
+      await expect(page.getByTestId('current-question')).toContainText('only one who knows');
+      await page.getByLabel('Message Lotus').fill('I do not understand. Please explain');
+      await page.getByLabel('Send message').click();
+      await expect.poll(()=>modelPayloads.length).toBeGreaterThan(0);
+      await expect(page.getByText(/Say Yes only if that statement is true/)).toBeVisible();
+      expect(modelPayloads.join('\n')).not.toContain(secretMarkerEmail);
+      await page.getByLabel('Message Lotus').fill('okay');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByText(/Please answer Yes or No/)).toBeVisible();
+      await expect(page.getByTestId('current-question')).toContainText('only one who knows');
+      await page.getByRole('button',{name:'Yes',exact:true}).click();
       await page.click('[data-testid="form-submit-own-gmail"]');
 
       // A21-style continuation onto own-aws-account
       await expect(page.getByTestId('form-card-own-aws-account')).toBeVisible();
+      await page.getByRole('button',{name:'Review or fill the form manually'}).click();
       await page.check('#field-own-aws-account-ready');
       await page.check('#field-own-aws-account-mine');
       await page.click('[data-testid="form-submit-own-aws-account"]');
 
       // A11: 11-digit AWS account number refused client-side before leaving page
       await expect(page.getByTestId('form-card-grant-access')).toBeVisible();
+      await page.getByRole('button',{name:'Review or fill the form manually'}).click();
       await page.fill('#field-grant-access-account', '12345678901');
       await page.check('#field-grant-access-done');
       await page.click('[data-testid="form-submit-grant-access"]');
@@ -127,8 +143,14 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
 
       // Choose office
       await expect(page.getByTestId('form-card-choose-office')).toBeVisible();
-      await page.selectOption('#field-choose-office-size', 'low');
-      await page.selectOption('#field-choose-office-region', 'ap-south-1');
+      await page.getByRole('button',{name:'Help me choose',exact:true}).click();
+      await expect(page.getByTestId('current-question')).toContainText('mainly use your computer');
+      await page.getByLabel('Message Lotus').fill('I run a dosa shop and use email');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByTestId('current-question')).toContainText('Would you like Low');
+      await page.getByRole('button',{name:'Yes, choose this',exact:true}).click();
+      await expect(page.getByTestId('current-question')).toContainText('Where should');
+      await page.getByRole('button',{name:'Mumbai',exact:true}).click();
       await page.click('[data-testid="form-submit-choose-office"]');
 
       // A15: Decline make-office
@@ -138,13 +160,17 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
 
       // Approve make-office -> desktop ready -> open desktop inside conversation (A18)
       await page.click('[data-testid="consent-yes"]');
-      await expect(page.getByTestId('open-desktop-btn')).toBeVisible();
-      await page.click('[data-testid="open-desktop-btn"]');
+      await expect(page.getByTestId('header-open-office')).toBeEnabled({timeout:30000});
+      await expect(page.getByTestId('desktop-iframe')).toHaveCount(0);
+      await page.getByTestId('header-open-office').click();
       await expect(page.getByTestId('desktop-iframe')).toBeVisible();
 
       // Verify A12: NO LiteLLM request received the synthetic email or account number
-      await page.waitForTimeout(200);
+      await page.getByLabel('Message Lotus').fill(`What is the backup schedule for ${secretMarkerEmail}, account 111122223333?`);
+      await page.getByLabel('Send message').click();
+      await expect.poll(() => modelPayloads.length).toBeGreaterThan(0);
       const joinedModelCalls = modelPayloads.join('\n');
+      expect(modelPayloads.length).toBeGreaterThan(0);
       expect(joinedModelCalls).not.toContain(secretMarkerEmail);
       expect(joinedModelCalls).not.toContain('111122223333');
 
@@ -152,9 +178,26 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
       await page.click('[data-testid="sign-out-btn"]');
       await page.fill('#bearer-token-input', opJwt);
       await page.click('[data-testid="signin-submit"]');
+      await page.getByLabel('Message Lotus').fill('Show all customers');
+      await page.getByLabel('Send message').click();
       await expect(page.getByTestId('operator-customers-table')).toBeVisible();
       await expect(page.getByTestId('operator-customers-table')).toContainText('Playwright Owner');
-      await expect(page.getByTestId('open-desktop-btn')).toHaveCount(0);
+      await expect(page.getByTestId('header-open-office')).toHaveCount(0);
+      const initialJobs = harness.store.jobs.size;
+      await page.getByLabel('Message Lotus').fill('Check the office of Playwright Owner');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByTestId('operator-confirm-card')).toBeVisible();
+      expect(harness.store.jobs.size).toBe(initialJobs);
+      await page.getByRole('button', {name:'Cancel',exact:true}).click();
+      expect(harness.store.jobs.size).toBe(initialJobs);
+      await page.getByLabel('Message Lotus').fill('View report for pw1@example.com');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByRole('heading',{name:/Office report/})).toBeVisible();
+      await expect(page.getByTestId('historical-customers-table')).toContainText('Playwright Owner');
+      expect(harness.store.jobs.size).toBe(initialJobs);
+      await page.getByLabel('Message Lotus').fill('List templates');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByRole('heading',{name:'Registered templates'})).toBeVisible();
 
       // A24: Register a new form & workflow and take a new customer through it with zero UI changes
       const customForm: FormTemplate = {
@@ -176,7 +219,10 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
         ],
         send_label: 'Save profile',
       };
-      await harness.service.registerTemplate(opCaller, { kind: 'form', template: customForm });
+      await page.getByRole('button',{name:'Register template',exact:true}).click();
+      await page.getByLabel('Template JSON').fill(JSON.stringify(customForm));
+      await page.getByRole('button',{name:'Confirm registration'}).click();
+      await expect(page.getByRole('heading',{name:'Template registered'})).toBeVisible();
       const customWf: WorkflowTemplate = {
         schema_version: '2.0.0',
         id: 'custom-intake',
@@ -197,21 +243,43 @@ test.describe('Standard UI Playwright E2E (A09-A12, A15, A18, A21-A22, A24, A32)
         ],
       };
       await harness.service.registerTemplate(opCaller, { kind: 'workflow', template: customWf });
-      // Invite Third Customer directly through the Operator UI form
-      await page.fill('[data-testid="invite-name-input"]', 'Third Customer');
-      await page.fill('[data-testid="invite-email-input"]', 'pw3@example.com');
-      await page.fill('[data-testid="invite-workflow-input"]', 'custom-intake');
-      await page.click('[data-testid="invite-submit-btn"]');
-      await expect(page.getByTestId('operator-customers-table')).toContainText('Third Customer');
+      // Request invitation in chat; PII is handled in the local confirmation form.
+      await page.getByLabel('Message Lotus').fill('Invite Third Customer with email pw3@example.com workflow custom-intake');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByTestId('operator-invite-form')).toBeVisible();
+      expect([...harness.store.customers.values()].some(c=>c.email==='pw3@example.com')).toBe(false);
+      await expect(page.getByTestId('invite-name-input')).toHaveValue('Third Customer');
+      await expect(page.getByTestId('invite-email-input')).toHaveValue('pw3@example.com');
+      await expect(page.getByTestId('invite-workflow-input')).toHaveValue('custom-intake');
+      await page.getByLabel('Message Lotus').fill('okay');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByTestId('operator-invite-form')).toBeVisible();
+      expect([...harness.store.customers.values()].some(c=>c.email==='pw3@example.com')).toBe(false);
+      await page.getByLabel('Message Lotus').fill('Send invite');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByRole('heading',{name:'Invitation created',exact:true})).toBeVisible();
+      const afterInvite = harness.store.customers.size;
+      await page.getByLabel('Message Lotus').fill('Send invite');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByText(/There is no pending invitation/)).toBeVisible();
+      await expect(page.locator('[data-streaming="true"]')).toHaveCount(0);
+      expect(harness.store.customers.size).toBe(afterInvite);
+      expect(modelPayloads.join('\n')).not.toContain('pw3@example.com');
+      expect(modelPayloads.join('\n')).not.toContain('Playwright Owner');
+      expect(modelPayloads.join('\n')).not.toContain('pw1@example.com');
       const c3Jwt = makeTestJwt({ sub: 'sub-pw3', email: 'pw3@example.com' });
 
       await page.click('[data-testid="sign-out-btn"]');
       await page.fill('#bearer-token-input', c3Jwt);
       await page.click('[data-testid="signin-submit"]');
       await expect(page.getByTestId('form-card-business-profile')).toBeVisible();
-      await page.fill('#field-business-profile-company', 'LOTUSAI');
+      await expect(page.getByTestId('current-question')).toContainText('Company short code');
+      await page.getByLabel('Message Lotus').fill('LOTUSAI');
+      await page.getByLabel('Send message').click();
+      await expect(page.getByTestId('current-question')).toContainText('Review your answers');
       await page.click('[data-testid="form-submit-business-profile"]');
       await expect(page.getByTestId('form-card-business-profile')).toHaveCount(0);
+      await expect(page.getByTestId('header-open-office')).toBeDisabled();
     } finally {
       apiServer.close();
       llmServer.close();

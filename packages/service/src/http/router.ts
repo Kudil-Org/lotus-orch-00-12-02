@@ -19,6 +19,7 @@ export interface HttpRequestContext {
   headers: Record<string, string | undefined>;
   rawBody: string;
   preVerifiedClaims?: Record<string, unknown>;
+  teardownFrozen?: boolean;
 }
 
 export interface HttpResponse {
@@ -30,7 +31,7 @@ export interface HttpResponse {
 function jsonRes(status: number, data: unknown): HttpResponse {
   return {
     status,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     body: JSON.stringify(data),
   };
 }
@@ -38,7 +39,7 @@ function jsonRes(status: number, data: unknown): HttpResponse {
 function problemRes(problem: Problem): HttpResponse {
   return {
     status: problem.status,
-    headers: { 'content-type': 'application/problem+json' },
+    headers: { 'content-type': 'application/problem+json', 'cache-control': 'no-store' },
     body: JSON.stringify(problem),
   };
 }
@@ -59,15 +60,11 @@ function parseJsonBody(rawBody: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-function requireExactKeys(
-  obj: Record<string, unknown>,
-  required: string[],
-  allowed: string[],
-): void {
+function requireExactKeys(obj: Record<string, unknown>, required: string[], allowed: string[]): void {
   const allowedSet = new Set(allowed);
   for (const key of Object.keys(obj)) {
     if (!allowedSet.has(key)) {
-      throw new OrchProblemError('invalid-request', 400, `Unexpected field "${key}".`);
+      throw new OrchProblemError('invalid-request', 400, 'Unexpected request field.');
     }
   }
   for (const key of required) {
@@ -105,6 +102,10 @@ export class OrchRouter {
       const method = req.method.toUpperCase();
       const path = req.path.replace(/\/+$/, '') || '/';
 
+      if (req.teardownFrozen && method !== 'GET') {
+        throw new OrchProblemError('part-not-answering', 503, 'Provider teardown is in progress.');
+      }
+
       // Machine callbacks (no Cognito bearer token)
       if (method === 'POST' && path === '/office/orch/desktop-tokens') {
         const params = new URLSearchParams(req.rawBody);
@@ -134,10 +135,10 @@ export class OrchRouter {
         if (expectedCustomer && !isUuid(expectedCustomer)) {
           throw new OrchProblemError('invalid-request', 400, 'Invalid customer query parameter.');
         }
-        const xml = await this.service.verifyDesktopToken(question, expectedCustomer);
+        const xml = await this.service.verifyDesktopToken(question, expectedCustomer, req.query.proof);
         return {
           status: 200,
-          headers: { 'content-type': 'text/xml; charset=utf-8' },
+          headers: { 'content-type': 'text/xml; charset=utf-8', 'cache-control': 'no-store' },
           body: xml,
         };
       }
@@ -153,6 +154,7 @@ export class OrchRouter {
           typeof body.customer_guid !== 'string' ||
           !isUuid(body.customer_guid) ||
           typeof body.step !== 'string' ||
+          body.step.length > 63 ||
           !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(body.step) ||
           (body.status !== 'working' &&
             body.status !== 'waiting' &&
@@ -167,7 +169,11 @@ export class OrchRouter {
         }
         for (const val of Object.values(body.reports as Record<string, unknown>)) {
           if (typeof val !== 'string' || val.length > 200) {
-            throw new OrchProblemError('invalid-request', 400, 'StepReport reports values must be short strings.');
+            throw new OrchProblemError(
+              'invalid-request',
+              400,
+              'StepReport reports values must be short strings.',
+            );
           }
         }
         if (typeof body.failure === 'string' && body.failure.length > 400) {
@@ -175,12 +181,14 @@ export class OrchRouter {
         }
 
         const sig = getHeader(req.headers, 'x-orch-signature');
-        const received = await this.service.recordStep(
-          req.rawBody,
-          sig,
-          body as unknown as StepReport,
-        );
-        return jsonRes(200, received);
+        let outcome: string | undefined;
+        const received = await this.service.recordStep(req.rawBody, sig, body as unknown as StepReport,
+          receipt => { outcome = receipt ? receipt.outcome + ':' + receipt.failures : 'stale'; });
+        const response = jsonRes(200, received);
+        // Preserve the supplied Received schema; this machine-only header carries a
+        // durable work outcome, never customer input or credentials.
+        if (outcome) response.headers['x-orch-work-outcome'] = outcome;
+        return response;
       }
 
       // All remaining 14 operations require Cognito Bearer authentication
@@ -188,6 +196,16 @@ export class OrchRouter {
         getHeader(req.headers, 'authorization'),
         req.preVerifiedClaims,
       );
+      if (
+        req.teardownFrozen &&
+        !(
+          caller.role === 'operator' &&
+          method === 'GET' &&
+          (path === '/office/orch/templates' || path === '/office/orch/customers')
+        )
+      ) {
+        throw new OrchProblemError('part-not-answering', 503, 'Provider teardown is in progress.');
+      }
       const idempKey = getHeader(req.headers, 'idempotency-key');
 
       // /office/orch/templates
@@ -291,19 +309,18 @@ export class OrchRouter {
           }
           for (const [, val] of entries) {
             if (typeof val !== 'string' && typeof val !== 'boolean') {
-              throw new OrchProblemError('invalid-request', 400, 'Answer values must be strings or booleans.');
+              throw new OrchProblemError(
+                'invalid-request',
+                400,
+                'Answer values must be strings or booleans.',
+              );
             }
             if (typeof val === 'string' && val.length > 254) {
               throw new OrchProblemError('invalid-request', 400, 'Answer string exceeds 254 characters.');
             }
           }
         }
-        const res = await this.service.answerStep(
-          caller,
-          guid,
-          idempKey,
-          body as unknown as AnswerRequest,
-        );
+        const res = await this.service.answerStep(caller, guid, idempKey, body as unknown as AnswerRequest);
         return jsonRes(res.status, res.body);
       }
 
@@ -379,15 +396,32 @@ export class OrchRouter {
           type: err.type,
           title: err.message,
           status: err.status,
-          ...(err.detail ? { detail: err.detail } : {}),
         });
       }
-      const msg = err instanceof Error ? err.message : 'Unexpected service error.';
+
+      if (
+        err instanceof Error &&
+        [
+          'ECONNREFUSED',
+          'ETIMEDOUT',
+          'ECONNRESET',
+          'ENOTFOUND',
+          'EAI_AGAIN',
+          '57P01',
+          '55P03',
+          '08006',
+        ].includes((err as NodeJS.ErrnoException).code ?? '')
+      ) {
+        return problemRes({
+          type: 'part-not-answering',
+          title: 'A backend dependency is unavailable. Please retry.',
+          status: 503,
+        });
+      }
       return problemRes({
         type: 'internal',
         title: 'An unexpected error occurred inside the Service.',
         status: 500,
-        detail: msg,
       });
     }
   }

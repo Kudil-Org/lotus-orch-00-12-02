@@ -6,11 +6,15 @@ import { OrchProblemError } from '@lotus-orch/shared';
 export interface AuthenticatedCaller {
   sub: string;
   email: string;
+  emailVerified?: boolean;
   role: 'operator' | 'customer';
 }
 
 export interface AuthVerifier {
-  authenticateBearer(authorizationHeader: string | undefined, preVerifiedClaims?: Record<string, unknown>): Promise<AuthenticatedCaller>;
+  authenticateBearer(
+    authorizationHeader: string | undefined,
+    preVerifiedClaims?: Record<string, unknown>,
+  ): Promise<AuthenticatedCaller>;
   verifyWindmillSignature(rawBody: string, signatureHex: string | undefined): boolean;
 }
 
@@ -52,7 +56,11 @@ export class CognitoAuthVerifier implements AuthVerifier {
         });
         payload = verified.payload as Record<string, unknown>;
       } catch {
-        throw new OrchProblemError('not-signed-in', 401, 'The sign-in token is missing or no longer valid.');
+        throw new OrchProblemError(
+          'not-signed-in',
+          401,
+          'The sign-in token is missing or no longer valid.',
+        );
       }
     }
 
@@ -66,11 +74,20 @@ export class CognitoAuthVerifier implements AuthVerifier {
     const groups = Array.isArray(rawGroups)
       ? rawGroups.map(String)
       : typeof rawGroups === 'string'
-        ? rawGroups.replace(/^\[|\]$/g, '').split(/[\s,]+/).filter(Boolean)
+        ? rawGroups
+            .replaceAll('"', '')
+            .replace(/^\[|\]$/g, '')
+            .split(/[\s,]+/)
+            .filter(Boolean)
         : [];
 
     const role = groups.includes(this.operatorGroup) ? 'operator' : 'customer';
-    return { sub, email, role };
+    return {
+      sub,
+      email,
+      role,
+      emailVerified: payload.email_verified === true || payload.email_verified === 'true',
+    };
   }
 
   verifyWindmillSignature(rawBody: string, signatureHex: string | undefined): boolean {

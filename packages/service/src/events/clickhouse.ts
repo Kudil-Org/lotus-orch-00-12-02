@@ -1,4 +1,5 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
+import type { PostgresOrchStore } from '../store/postgres-store.js';
 import type { OrchEvent, OrchEventName, SchemaRegistry } from '@lotus-orch/shared';
 import { uuidv7 } from '@lotus-orch/shared';
 
@@ -47,6 +48,7 @@ export class ClickHouseEventSink implements EventSink {
     private readonly user: string,
     private readonly password: string,
     private readonly registry: SchemaRegistry,
+    private readonly store?: PostgresOrchStore,
   ) {}
 
   async emit(input: Omit<OrchEvent, 'event_guid' | 'time' | 'service'>): Promise<void> {
@@ -80,11 +82,37 @@ export class ClickHouseEventSink implements EventSink {
       data: JSON.stringify(event.data),
     };
 
+    if (this.store) await this.store.enqueue(event.event_guid, row);
+    else await this.send(row);
+  }
+  async flush() {
+    return this.store?.flush(async (row) => {
+      // Reconcile an insert whose response may have been lost on the single
+      // provider ClickHouse server. The outbox serializes delivery.
+      const url = new URL(this.baseUrl);
+      url.searchParams.set(
+        'query',
+        'SELECT count() FROM orch.events WHERE event_guid={id:UUID} FORMAT TabSeparated',
+      );
+      url.searchParams.set('param_id', String(row.event_guid));
+      const auth = Buffer.from(`${this.user}:${this.password}`, 'utf8').toString('base64');
+      const response = await fetch(url, {
+        headers: { Authorization: `Basic ${auth}` },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!response.ok) throw new Error('ClickHouse event reconciliation failed.');
+      const count = (await response.text()).trim();
+      if (!/^\d+$/.test(count)) throw new Error('ClickHouse event count was invalid.');
+      if (count === '0') await this.send(row);
+    });
+  }
+  private async send(row: Record<string, unknown>) {
     const url = new URL(this.baseUrl);
-    url.searchParams.set('query', 'INSERT INTO events FORMAT JSONEachRow');
+    url.searchParams.set('query', 'INSERT INTO orch.events FORMAT JSONEachRow');
     const auth = Buffer.from(`${this.user}:${this.password}`, 'utf8').toString('base64');
     const res = await fetch(url.toString(), {
       method: 'POST',
+      signal: AbortSignal.timeout(3000),
       headers: {
         Authorization: `Basic ${auth}`,
         'Content-Type': 'application/json',

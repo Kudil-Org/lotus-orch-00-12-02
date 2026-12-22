@@ -1,0 +1,82 @@
+{
+  "NOTICE.txt": {
+    "bytes": 483,
+    "sha256": "e8e76a75346e1b867d78c4d1a44f3c62e006c1962e63ef65a4622517cf849ec3"
+  },
+  "check-office.script-template.json": {
+    "bytes": 1736,
+    "sha256": "6fda7aabf39417886e5c57e5b75ebc9f79009c5451768e29ec3f398ec4378a23"
+  },
+  "choose-office.form-template.json": {
+    "bytes": 1290,
+    "sha256": "af33f1b0ce8bf6143e970ebedb81463f1e7e174404efda3df0185bc7aed252b0"
+  },
+  "cloud-office.cloudformation.yaml": {
+    "bytes": 5020,
+    "sha256": "50c4f42cab695aaba2aab944fa18159912d541dc8a8403739520544e710d3539"
+  },
+  "cloud-office.workflow-template.json": {
+    "bytes": 3460,
+    "sha256": "4942793939aa775a5bb172869c40e16e0fa000594822e432b63e8802119c3835"
+  },
+  "customer-access.cloudformation.yaml": {
+    "bytes": 5482,
+    "sha256": "504f3690a12b6c5870e6ca579e31f38d4a52e463a136d1a5b95b5688c276970a"
+  },
+  "event.schema.json": {
+    "bytes": 3569,
+    "sha256": "2c79b4b6a2e18cf60637c2d5dda6ef02fba3b39eebf2f7d18ceaccd4df72b461"
+  },
+  "events.clickhouse.sql": {
+    "bytes": 686,
+    "sha256": "fde6ed6bd9681df3ebd93795ded5f56785046f7b114f29f0bcd9c6150bd9dce5"
+  },
+  "form-template.schema.json": {
+    "bytes": 7361,
+    "sha256": "33f174f3436688389df1964dcd39c2eb1552617334eda82e91b2ed98308f77ff"
+  },
+  "grant-access.form-template.json": {
+    "bytes": 979,
+    "sha256": "054ab83d26391b0ad71eb163588aa21185edc7801d79e208c1078681ef3297f6"
+  },
+  "install-office.script-template.json": {
+    "bytes": 5771,
+    "sha256": "cd649ebe1db31c260bd0416621b9ca899cea67318f8c18e2582715bbe307913b"
+  },
+  "office-report.example.json": {
+    "bytes": 2742,
+    "sha256": "93123d84f064fbdd4f91b0fb5f457810fab74165aaa0770d9a877f5ffc1acac3"
+  },
+  "office-report.schema.json": {
+    "bytes": 9458,
+    "sha256": "76dba7824853e23555c7927e8d86d5015108d61dc212cab67449c1eff622b48c"
+  },
+  "orch.compose.yaml": {
+    "bytes": 3055,
+    "sha256": "4c605463b278cad9288a6f218ada09d090088dc7cce565532af30d122adfcb54"
+  },
+  "orch.openapi.yaml": {
+    "bytes": 47981,
+    "sha256": "75036ab83dd17f013aae65c5c19d87fe472905e2f410cd7d4ce99cfb95bff7ac"
+  },
+  "own-aws-account.form-template.json": {
+    "bytes": 923,
+    "sha256": "0b1804dc8618e0945d9c8bcf68c8c1d1fa91ea3d54bb2a7c2f95383fa257e003"
+  },
+  "own-gmail.form-template.json": {
+    "bytes": 935,
+    "sha256": "c73dd102820dc51719b4d458d257ef0bd21cba51b79689683e52ffd86c422b57"
+  },
+  "script-template.schema.json": {
+    "bytes": 2822,
+    "sha256": "ef02b65de0620fb206da100ef16729887f01503f6ec5497d9db8e705933f8b3d"
+  },
+  "update-office.script-template.json": {
+    "bytes": 1380,
+    "sha256": "9e9c1cddb7860da6a6287e138edfb8f3d08af762cecccb2f65b2fb38048d0132"
+  },
+  "workflow-template.schema.json": {
+    "bytes": 6370,
+    "sha256": "b178a687d19f011313f5081a8472d6282579e4edd77b365af1dca0ea2f6fb3a5"
+  }
+}

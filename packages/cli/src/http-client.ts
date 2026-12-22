@@ -44,6 +44,7 @@ export class OrchHttpClient {
     const res = await fetch(`${base}${path}`, {
       method,
       headers,
+      signal: AbortSignal.timeout(30000),
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
 
@@ -71,12 +72,12 @@ export class OrchHttpClient {
   }
 
   inviteCustomer(name: string, email: string, workflow: string): Promise<CustomerRecord> {
-    return this.request<CustomerRecord>(
-      'POST',
-      '/office/orch/customers',
-      { name, email, workflow },
-      true,
-    );
+    return this.request<CustomerRecord>('POST', '/office/orch/customers', { name, email, workflow }, true);
+  }
+
+  async assertOperator(): Promise<void> {
+    const response = await this.request<{ templates: unknown[] }>('GET', '/office/orch/templates');
+    if (!Array.isArray(response.templates)) throw new OrchCliError('Operator access could not be verified.');
   }
 
   listCustomers(): Promise<CustomerList> {
@@ -84,19 +85,11 @@ export class OrchHttpClient {
   }
 
   startJob(customerGuid: string, job: OfficeJobKind): Promise<OfficeJob> {
-    return this.request<OfficeJob>(
-      'POST',
-      `/office/orch/customers/${customerGuid}/jobs`,
-      { job },
-      true,
-    );
+    return this.request<OfficeJob>('POST', `/office/orch/customers/${customerGuid}/jobs`, { job }, true);
   }
 
   getJob(customerGuid: string, jobGuid: string): Promise<OfficeJob> {
-    return this.request<OfficeJob>(
-      'GET',
-      `/office/orch/customers/${customerGuid}/jobs/${jobGuid}`,
-    );
+    return this.request<OfficeJob>('GET', `/office/orch/customers/${customerGuid}/jobs/${jobGuid}`);
   }
 
   getReport(customerGuid: string): Promise<OfficeReport> {

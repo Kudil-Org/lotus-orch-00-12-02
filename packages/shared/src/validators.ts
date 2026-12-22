@@ -1,4 +1,6 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
+import { detectEmbeddedSecret } from './secret-scan.js';
+export { detectEmbeddedSecret } from './secret-scan.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Ajv2020Module from 'ajv/dist/2020.js';
@@ -20,7 +22,8 @@ import type {
 type Ajv2020Ctor = new (opts?: ConstructorParameters<typeof Ajv2020Type>[0]) => Ajv2020Type;
 const Ajv2020 = ((Ajv2020Module as unknown as { default?: Ajv2020Ctor }).default ??
   Ajv2020Module) as unknown as Ajv2020Ctor;
-const addFormats = (addFormatsModule as unknown as { default?: typeof addFormatsModule }).default ?? addFormatsModule;
+const addFormats =
+  (addFormatsModule as unknown as { default?: typeof addFormatsModule }).default ?? addFormatsModule;
 
 export interface TemplateLookup {
   hasTemplate(kind: 'form' | 'script', id: string): Promise<ScriptTemplate | FormTemplate | null>;
@@ -64,7 +67,10 @@ export class SchemaRegistry {
     this.validateEventSchema = this.ajv.compile(load('event.schema.json'));
   }
 
-  public validateTemplateSchema(kind: TemplateKind, template: unknown): { valid: boolean; message: string } {
+  public validateTemplateSchema(
+    kind: TemplateKind,
+    template: unknown,
+  ): { valid: boolean; message: string } {
     const fn =
       kind === 'workflow'
         ? this.validateWorkflowSchema
@@ -103,64 +109,60 @@ export class SchemaRegistry {
   }
 }
 
-const SECRET_VALUE_PATTERNS: Array<{ name: string; regex: RegExp }> = [
-  { name: 'AWS access key', regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/ },
-  { name: 'private key block', regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/ },
-  { name: 'bearer or JWT token', regex: /\bBearer\s+[A-Za-z0-9._~+/-]{16,}|\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}/ },
-  { name: 'provider token prefix', regex: /\b(?:ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/ },
-  {
-    name: 'embedded secret assignment',
-    regex: /\b(?:aws_secret_access_key|api_key|apikey|secret_key|auth_token|password|passwd)\s*[:=]\s*['"]?[A-Za-z0-9/+=._-]{6,}['"]?/i,
-  },
-];
-
 const SECRET_ASK_REGEX =
-  /\b(?:password|passcode|passphrase|secret[\s_-]?key|access[\s_-]?key|api[\s_-]?key|private[\s_-]?key|token|otp|mfa[\s_-]?code|verification[\s_-]?code|security[\s_-]?code|pin|cvv|cvc|card[\s_-]?number|credit[\s_-]?card|debit[\s_-]?card)\b/i;
-
-function collectStrings(value: unknown, out: string[]): void {
-  if (typeof value === 'string') {
-    out.push(value);
-    return;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      collectStrings(item, out);
-    }
-    return;
-  }
-  if (typeof value === 'object' && value !== null) {
-    for (const v of Object.values(value)) {
-      collectStrings(v, out);
-    }
-  }
-}
-
-export function detectEmbeddedSecret(template: unknown): string | null {
-  const strings: string[] = [];
-  collectStrings(template, strings);
-  for (const s of strings) {
-    for (const rule of SECRET_VALUE_PATTERNS) {
-      if (rule.regex.test(s)) {
-        return rule.name;
-      }
-    }
-  }
-  return null;
-}
+  /\b(?:password|passcode|passphrase|secret[\s_-]?key|access[\s_-]?key|api[\s_-]?key|private[\s_-]?key|security[\s_-]?key|token|otp|(?:mfa|2fa)[\s_-]?code|(?:seed|recovery|backup)[\s_-]?(?:phrase|code)|verification[\s_-]?code|authentication[\s_-]?code|security[\s_-]?code|pin|cvv|cvc|card[\s_-]?number|credit[\s_-]?card|debit[\s_-]?card)\b/i;
 
 export function detectSecretAskedInForm(form: FormTemplate): string | null {
+  const prompts = [
+    form.title,
+    form.intro,
+    form.send_label,
+    form.button?.label,
+    ...form.fields.flatMap((f) => [f.help, f.label, ...(f.choices ?? []).map((c) => c.label)]),
+  ];
+  for (const part of prompts) {
+    if (!part) continue;
+    // Strip only a direct prohibition, never a whole sentence containing one.
+    const prohibition = new RegExp(String.raw`\b(?:never|do not|don't|won't|will not)\s+(?:ask|request|collect|enter|type|provide|share|submit|paste|send|give|input)(?:\s+(?:for|your|its|the|a|an|any|to|us|me|our|you|AWS))*\s+` + SECRET_ASK_REGEX.source, 'gi');
+    const requests = part.replace(prohibition, '').split(/[.!?;\n]|,|\b(?:but|however|instead|then|and)\b/i);
+    if (
+      requests.some(
+        (line) =>
+          SECRET_ASK_REGEX.test(line) &&
+          /(?:enter|type|provide|share|submit|paste|send|give|input|your)\b/i.test(line),
+      )
+    )
+      return 'This form asks for a forbidden secret or payment detail.';
+  }
   for (const field of form.fields) {
-    if (SECRET_ASK_REGEX.test(field.id)) {
+    if (SECRET_ASK_REGEX.test(field.id.replace(/_/g,' '))) {
       return `Field "${field.id}" appears to ask for a forbidden secret or payment detail.`;
     }
     if (field.kind !== 'yes') {
-      const labelClean = field.label.replace(/\bnever\s+(?:ask|asks|asking|collect|request)\b[^.?!]*/gi, '');
+      const labelClean = field.label.replace(
+        /\bnever\s+(?:ask|asks|asking|collect|request)\b[^.?!]*/gi,
+        '',
+      );
       if (SECRET_ASK_REGEX.test(labelClean)) {
         return `Field "${field.id}" appears to ask for a forbidden secret or payment detail.`;
       }
     }
   }
   return null;
+}
+
+/** Identify the field contract, not a particular supplier template identifier. */
+export function isAccessGrantForm(form: FormTemplate): boolean {
+  return form.button?.opens === 'access-grant' &&
+    form.fields.some(f => f.id === 'account' && f.kind === 'digits' && f.required) &&
+    form.fields.some(f => f.kind === 'yes' && f.required);
+}
+
+export function isOfficeChoiceForm(form: FormTemplate): boolean {
+  const valid = (id: string, choices: string[]) => form.fields.some(f =>
+    f.id === id && f.kind === 'choice' && f.required && f.choices?.length === choices.length &&
+    choices.every(c => f.choices!.some(x => x.id === c)));
+  return valid('size', ['low', 'medium', 'high']) && valid('region', ['ap-south-1', 'us-east-1', 'eu-west-1']);
 }
 
 export function validateScriptSemantics(script: ScriptTemplate): string | null {
@@ -186,6 +188,8 @@ export function validateFormSemantics(form: FormTemplate): string | null {
     }
     seenFields.add(field.id);
     if (field.pattern !== null) {
+      if (field.pattern.length>128 || /\\[1-9]|\(\?[=!<]|\([^)]*[+*{][^)]*\)[+*{]/.test(field.pattern))
+        return `Unsafe regular expression in field "${field.id}".`;
       try {
         new RegExp(`^(?:${field.pattern})$`);
       } catch {
@@ -213,7 +217,12 @@ export async function validateTemplateForRegistration(
 ): Promise<AnyTemplate> {
   const schemaCheck = registry.validateTemplateSchema(kind, rawTemplate);
   if (!schemaCheck.valid) {
-    throw new OrchProblemError('file-fails-schema', 422, 'The Template failed its schema check.', schemaCheck.message);
+    throw new OrchProblemError(
+      'file-fails-schema',
+      422,
+      'The Template failed its schema check.',
+      schemaCheck.message,
+    );
   }
 
   const secret = detectEmbeddedSecret(rawTemplate);
@@ -257,6 +266,9 @@ export async function validateTemplateForRegistration(
   const seenSteps = new Set<string>();
   let provisionCount = 0;
   let sawFormStep = false;
+  let sawGrant = false;
+  let sawChoice = false;
+  let sawAccess = false;
 
   for (const step of workflow.steps) {
     if (seenSteps.has(step.id)) {
@@ -285,8 +297,18 @@ export async function validateTemplateForRegistration(
         );
       }
       sawFormStep = true;
+      if (isAccessGrantForm(foundForm as FormTemplate)) sawGrant = true;
+      if (isOfficeChoiceForm(foundForm as FormTemplate)) sawChoice = true;
     }
 
+    if (step.kind === 'access-check') {
+      if (!sawGrant) throw new OrchProblemError('file-fails-schema', 422, 'Access check requires an earlier grant-access form.');
+      sawAccess = true;
+    }
+    if ((step.kind === 'script' || step.kind === 'desktop') && provisionCount === 0)
+      throw new OrchProblemError('file-fails-schema', 422, 'Machine scripts and desktop require an earlier provision step.');
+    if (step.kind === 'provision' && (!sawGrant || !sawChoice || !sawAccess || !step.needs_yes))
+      throw new OrchProblemError('file-fails-schema', 422, 'Provision requires verified access, office choices and explicit approval.');
     if (step.kind === 'provision' || step.kind === 'script') {
       if (!step.script) {
         throw new OrchProblemError('file-fails-schema', 422, `Step "${step.id}" must name a script.`);
@@ -336,6 +358,7 @@ export function validateSingleFieldAnswer(
   value: string | boolean | undefined,
 ): string | null {
   if (field.kind === 'yes') {
+    if (!field.required && value === undefined) return null;
     if (typeof value !== 'boolean') {
       return `"${field.label}" must be a yes/no confirmation.`;
     }
@@ -353,6 +376,7 @@ export function validateSingleFieldAnswer(
   }
 
   const trimmed = value.trim();
+  if (detectEmbeddedSecret(trimmed)) return 'Do not include credentials or secrets in a form.';
   if (field.required && trimmed.length === 0) {
     return `"${field.label}" is required.`;
   }

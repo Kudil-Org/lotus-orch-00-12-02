@@ -1,5 +1,5 @@
 // Copyright 2026 Lotus AI Works LLC. Proprietary and confidential.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import Ajv2020Module from 'ajv/dist/2020.js';
@@ -61,7 +61,9 @@ console.log('PASS event.schema.json');
 
 const openApi = yaml.load(readFileSync(resolve(sowDir, 'orch.openapi.yaml'), 'utf8'));
 const compose = yaml.load(readFileSync(resolve(sowDir, 'orch.compose.yaml'), 'utf8'));
-console.log(`PASS orch.openapi.yaml (openapi=${openApi.openapi}, paths=${Object.keys(openApi.paths).length})`);
+console.log(
+  `PASS orch.openapi.yaml (openapi=${openApi.openapi}, paths=${Object.keys(openApi.paths).length})`,
+);
 console.log(`PASS orch.compose.yaml (services=${Object.keys(compose.services).length})`);
 
 const files = [
@@ -87,8 +89,20 @@ const files = [
   'workflow-template.schema.json',
 ];
 
+const manifest = JSON.parse(readFileSync(new URL('./sow-file-manifest.json', import.meta.url), 'utf8'));
+const expected = [...files].sort();
+if (
+  JSON.stringify(Object.keys(manifest).sort()) !== JSON.stringify(expected) ||
+  JSON.stringify(readdirSync(sowDir).sort()) !== JSON.stringify(expected)
+) {
+  throw new Error('P01 supplied-file inventory mismatch.');
+}
 for (const f of files) {
   const buf = readFileSync(resolve(sowDir, f));
   const hash = createHash('sha256').update(buf).digest('hex');
+  if (manifest[f].bytes !== buf.length || manifest[f].sha256 !== hash) {
+    throw new Error(`P01 supplied-file integrity mismatch: ${f}`);
+  }
   console.log(`HASH ${f} ${buf.length} ${hash}`);
 }
+console.log('PASS: all 20 supplied files match the original SOW archive manifest.');

@@ -3,13 +3,15 @@ import { useState } from 'react';
 import type { UiRemoval } from '../lib/orch-client';
 
 interface RemovalCardProps {
+  demo?: boolean;
   removal: UiRemoval | null;
   submitting: boolean;
   error: string | null;
   onConfirmLeave: () => Promise<void>;
+  onCancel?: () => void;
 }
 
-export function RemovalCard({ removal, submitting, error, onConfirmLeave }: RemovalCardProps) {
+export function RemovalCard({ demo, removal, submitting, error, onConfirmLeave, onCancel }: RemovalCardProps) {
   const [armed, setArmed] = useState(false);
 
   return (
@@ -23,14 +25,18 @@ export function RemovalCard({ removal, submitting, error, onConfirmLeave }: Remo
       </p>
 
       {!removal && !armed && (
+        <div className="orch-action-row">
         <button
           type="button"
           className="orch-btn orch-btn-danger"
           onClick={() => setArmed(true)}
+          disabled={submitting}
           data-testid="removal-arm-btn"
         >
           Remove my office
         </button>
+        {onCancel&&<button type="button" className="orch-btn orch-btn-secondary" disabled={submitting} onClick={onCancel}>Cancel removal</button>}
+        </div>
       )}
 
       {!removal && armed && (
@@ -42,7 +48,7 @@ export function RemovalCard({ removal, submitting, error, onConfirmLeave }: Remo
             onClick={() => void onConfirmLeave()}
             data-testid="removal-confirm-btn"
           >
-            {submitting ? 'Removing…' : 'Yes, remove my machine'}
+            {submitting ? 'Removing.' : 'Yes, remove my machine'}
           </button>
           <button
             type="button"
@@ -63,21 +69,30 @@ export function RemovalCard({ removal, submitting, error, onConfirmLeave }: Remo
           <ul className="orch-step-list">
             {removal.steps.map((s) => (
               <li key={s.id}>
-                <span>{s.id}</span> — <strong>{s.status}</strong>
+                <span>{s.id}</span> - <strong>{s.status}</strong>
               </li>
             ))}
           </ul>
+          {removal.steps.some(s=>s.id==='remove-machine' && s.status==='failed') &&
+            <p className="orch-error" role="alert">AWS has not confirmed removal. Restore the original access role if it was removed early, or check the stack events in AWS. Then check removal progress again. Do not remove access until the machine is gone.</p>}
+          {removal.status === 'leaving' && !removal.access_removal_address && (
+            <button className="orch-btn" disabled={submitting} onClick={() => void onConfirmLeave()}>
+              Check removal progress
+            </button>
+          )}
           {removal.access_removal_address && (
             <div className="orch-action-row">
-              <a
-                href={removal.access_removal_address}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="orch-btn orch-btn-secondary"
-                data-testid="removal-aws-link"
-              >
-                Open AWS to delete access stack
-              </a>
+              {!demo && (
+                <a
+                  href={removal.access_removal_address}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="orch-btn orch-btn-secondary"
+                  data-testid="removal-aws-link"
+                >
+                  Open AWS to delete access stack
+                </a>
+              )}
               <button
                 type="button"
                 className="orch-btn orch-btn-primary"

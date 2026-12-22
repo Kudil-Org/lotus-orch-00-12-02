@@ -25,3 +25,26 @@ Per SOW 00/12/02 (p. 7, p. 47): AI coding assistance was used throughout develop
    - Ran `npm run build`, `npm run verify:p01`, Vitest (`contracts-and-templates.test.ts`, `orch-api.test.ts`, `cli.test.ts`), and Playwright E2E (`standard-ui.spec.ts`) locally using test doubles for external AWS/Cognito/LiteLLM/Windmill endpoints.
    - Generated `PREAMBLE.md` (`H02`) from `package-lock.json` and completed `GUIDE.md` (`H06`).
    - Live AWS/Windmill/DCV acceptance (`P02`–`P09` and `A01`–`A36`) remains pending customer-supplied AWS accounts, Cognito pool, LiteLLM endpoint, Route 53 domain, and Lotus Git repository.
+
+
+## 21 December 2026 — corrected implementation and verification
+
+- Continued the existing working tree and retained the original SOW and ZIP files unchanged.
+- Fixed twelve reproduced defects documented in the baseline audit, reworked durable workflow callbacks,
+  added Cognito PKCE, responsive onboarding/operator interface with animated thinking feedback,
+  guarded desktop/maintenance/removal states, and added a private teardown freeze transaction.
+- Added an archive-derived P01 manifest and validation, Cognito delivery-template check, event UUID
+  reconciliation, exact CLI refusal assertions, provider lock tests, delayed workflow and browser
+  regression tests. Added operator identity checks before provisioning provider resources.
+- Local results: application compilation and AWS Lambda bundle passed; all 20 supplied file hashes
+  matched; 41 Vitest, 12 audit and 3 Playwright tests passed. OpenTofu formatting and validation
+  passed without applying or destroying AWS infrastructure.
+- One automated approval check interrupted a run over possible background telemetry. Local browser
+  tests were explicitly confined to loopback fixtures and intercepted URLs, and the remaining local
+  checks completed. No telemetry or cloud access was approved or performed.
+- Evidence: `audit/Local-Verification.log`, `audit/Implementation-Status.md` and
+  `audit/Orch-Local-Demo.webm`. `GUIDE.md` now documents local startup and cloud handover.
+- Live preflight remains BLOCKED on ORCH_OPERATOR_TOKEN, ORCH_CUSTOMER1_AWS_ACCOUNT and
+  ORCH_CUSTOMER2_AWS_ACCOUNT. Cognito email configuration, real external service verification,
+  two-account customer journeys, DCV/TLS and all live acceptance criteria remain unverified.
+  No real customer was invited and no cloud resources were created.

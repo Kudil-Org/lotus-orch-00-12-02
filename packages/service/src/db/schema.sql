@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS offices (
     failure           TEXT
 );
 
+ALTER TABLE offices ADD COLUMN IF NOT EXISTS stack_id TEXT;
+
 CREATE TABLE IF NOT EXISTS desktop_tokens (
     token_hash     TEXT PRIMARY KEY,
     customer_guid  UUID NOT NULL REFERENCES customers(customer_guid),
@@ -102,6 +104,9 @@ CREATE TABLE IF NOT EXISTS desktop_tokens (
     expires_at     TIMESTAMPTZ NOT NULL,
     created_at     TIMESTAMPTZ NOT NULL
 );
+
+ALTER TABLE desktop_tokens ADD COLUMN IF NOT EXISTS instance_id TEXT;
+CREATE INDEX IF NOT EXISTS desktop_tokens_expiry ON desktop_tokens(expires_at);
 
 CREATE TABLE IF NOT EXISTS office_jobs (
     job_guid       UUID PRIMARY KEY,
@@ -143,4 +148,67 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     response_json   JSONB NOT NULL,
     created_at      TIMESTAMPTZ NOT NULL,
     PRIMARY KEY (caller_sub, operation_id, idempotency_key)
+);
+
+-- Provider lifecycle gate. All API transactions acquire a shared lock before
+-- reading this row. The private teardown SQL uses its exclusive counterpart.
+CREATE TABLE IF NOT EXISTS provider_lifecycle (
+  singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+  frozen BOOLEAN NOT NULL DEFAULT false
+);
+INSERT INTO provider_lifecycle(singleton, frozen) VALUES (true, false)
+  ON CONFLICT (singleton) DO NOTHING;
+
+-- Stored separately from customer-visible records. One row per customer.
+CREATE TABLE IF NOT EXISTS execution_state (
+  customer_guid UUID PRIMARY KEY REFERENCES customers(customer_guid),
+  progress JSONB NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_working_job ON office_jobs(customer_guid) WHERE status='working';
+CREATE UNIQUE INDEX IF NOT EXISTS unique_desktop ON offices(desktop_name) WHERE desktop_name IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS customer_address ON customers(lower(email));
+CREATE TABLE IF NOT EXISTS event_outbox (
+  sequence BIGSERIAL PRIMARY KEY,
+  event_guid UUID UNIQUE NOT NULL,
+  payload JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Durable dispatch is committed with business state; separate worker leases tasks after commit.
+CREATE TABLE IF NOT EXISTS windmill_dispatch (
+  dispatch_key TEXT PRIMARY KEY,
+  payload JSONB NOT NULL,
+  available_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  lease_until TIMESTAMPTZ,
+  lease_id UUID,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS windmill_dispatch_due ON windmill_dispatch(available_at, lease_until);
+-- This independent journal is deliberately not FK-bound to an uncommitted customer.
+-- A pending or unacknowledged effect blocks teardown, even if the business transaction rolled back.
+CREATE TABLE IF NOT EXISTS external_effects (
+  effect_key TEXT PRIMARY KEY,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed BOOLEAN NOT NULL DEFAULT false,
+  result JSONB,
+  acknowledged BOOLEAN NOT NULL DEFAULT false
+);
+ALTER TABLE external_effects ADD COLUMN IF NOT EXISTS customer_scope TEXT;
+CREATE INDEX IF NOT EXISTS external_effects_customer ON external_effects(customer_scope) WHERE NOT acknowledged;
+CREATE INDEX IF NOT EXISTS unfinished_external_effects ON external_effects(started_at) WHERE NOT acknowledged;
+CREATE INDEX IF NOT EXISTS working_runs ON runs(updated_at) WHERE status='working';
+CREATE INDEX IF NOT EXISTS pending_removal ON removal_steps(updated_at) WHERE status='working';
+
+-- Private, auditable recovery evidence. Does not permit a public API to discard uncertain effects.
+CREATE TABLE IF NOT EXISTS external_effect_recovery_log (
+  recovery_id BIGSERIAL PRIMARY KEY,
+  effect_key TEXT NOT NULL,
+  started_at TIMESTAMPTZ NOT NULL,
+  customer_scope TEXT,
+  decision TEXT NOT NULL CHECK(decision='confirmed-not-executed'),
+  evidence_ref TEXT NOT NULL CHECK(length(evidence_ref) BETWEEN 8 AND 300),
+  approved_by TEXT NOT NULL CHECK(length(approved_by) BETWEEN 3 AND 160),
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE(effect_key,started_at)
 );

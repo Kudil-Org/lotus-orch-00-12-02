@@ -14,8 +14,12 @@
     "build": "tsc -b packages/shared packages/service packages/cli && npm run build --workspace=@lotus-orch/ui",
     "typecheck": "tsc -b packages/shared packages/service packages/cli && npm run typecheck --workspace=@lotus-orch/ui",
     "test": "vitest run",
+    "test:audit": "node --experimental-transform-types --test audit/orch-regressions.mjs audit/remaining-gap-probes.mjs",
+    "demo": "node scripts/local-demo.mjs",
     "test:e2e": "playwright test",
     "orch": "node packages/cli/dist/index.js",
+    "preflight": "node scripts/run-live-acceptance.mjs",
+    "verify:local": "npm run build && npm run bundle:lambda --workspace=@lotus-orch/service && npm run verify:p01 && npm test && npm run test:audit && npm run test:e2e",
     "verify:p01": "node scripts/verify-p01.mjs"
   },
   "devDependencies": {
