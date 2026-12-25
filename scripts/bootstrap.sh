@@ -14,6 +14,7 @@ compose=(docker compose -f /opt/orch/orch.compose.yaml)
 [[ "$(docker version --format '{{.Server.Version}}')" = 29.10.2 ]]
 [[ "$(docker compose version --short | sed 's/^v//')" = 5.8.1 ]]
 "${compose[@]}" pull
+"${compose[@]}" up -d --scale windmill_worker=1 >/dev/null 2>&1 || true
 "${compose[@]}" up -d
 wait_ready(){
   for _ in $(seq 1 90); do
@@ -53,10 +54,11 @@ if ! WM_TOKEN=$(login 2>/dev/null); then
 fi
 post users/update/admin@windmill.dev '{"disabled":true}' >/dev/null
 if [[ $(post workspaces/exists '{"id":"orch"}') != true ]]; then
-  post workspaces/create '{"id":"orch","name":"orch","username":"admin"}' >/dev/null
+  post workspaces/create '{"id":"orch","name":"orch"}' >/dev/null
 fi
 if [[ $(curl -fsS "$API/w/orch/folders/exists/orch" -H "Authorization: Bearer $WM_TOKEN") != true ]]; then
-  post w/orch/folders/create '{"name":"orch","display_name":"Orch","owners":["u/admin"],"extra_perms":{}}' >/dev/null
+  WM_USER=$(curl -fsS "$API/w/orch/users/whoami" -H "Authorization: Bearer $WM_TOKEN" | jq -r .username)
+  post w/orch/folders/create "$(jq -nc --arg u "u/$WM_USER" '{name:"orch",display_name:"Orch",owners:[$u],extra_perms:{}}')" >/dev/null
 fi
 var_set(){
   local body

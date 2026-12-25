@@ -403,4 +403,20 @@ describe('Final audit regression: Windmill v2 coordinator and pinned Lambda SDK'
     expect(lambdaSrc).toContain("from '@aws-sdk/client-lambda'");
     expect(lambdaSrc).not.toContain('runtimeRequire(');
   });
+
+  it('normalizes Windmill resume URLs to origin-free paths and fixes Windmill 1.914 workspace bootstrap', () => {
+    const flow = JSON.parse(
+      readFileSync(new URL('../../windmill/orch_workflow_runner.flow.json', import.meta.url), 'utf8'),
+    ) as {
+      value: { modules: Array<{ id: string; value?: { branches?: Array<{ modules: Array<{ id: string; value: { content: string } }> }> } }> };
+    };
+    const branch = flow.value.modules.find((m) => m.id === 'dispatch')!.value!.branches![0]!;
+    const awaitMod = branch.modules.find((m) => m.id === 'await_customer')!;
+    expect(awaitMod.value.content).toContain('parsed.pathname+parsed.search');
+
+    const bootstrap = readFileSync(new URL('../../scripts/bootstrap.sh', import.meta.url), 'utf8');
+    expect(bootstrap).toContain(`workspaces/create '{"id":"orch","name":"orch"}'`);
+    expect(bootstrap).not.toContain(`"username":"admin"`);
+    expect(bootstrap).toContain('--scale windmill_worker=1');
+  });
 });
